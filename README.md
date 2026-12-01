@@ -149,6 +149,10 @@ What you get:
 - **Undo** on every change that has one, said at the foot of the sidebar
   where it is never on top of something to press, and **Recent changes**
   with a Put back beside each.
+- **More than one phone**. With several plugged in, the sidebar has a box
+  to choose between them. What is done goes to the one chosen, and an Undo
+  goes to the phone it was done to. If the chosen phone is unplugged and
+  another is taken up, the window says so.
 - **Activity**: what is on the phone's screen right now, a live watch for
   installs, and the phone's own answer to everything the app asked.
 - **Restart phone**, offered after a cleanup, so the lock and home screens
