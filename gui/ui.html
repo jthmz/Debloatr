@@ -222,9 +222,10 @@
   }
   .nav-item, .nav-label { scroll-snap-align: start; }
   /* In a window too short for it the list ends with the room the lower
-     band takes. At the end of the list the band goes, and what it leaves
-     under the pointer is then nothing to press: one press too many on the
-     band opens no page. */
+     band takes, and a little more (worked out in the script, see `edges`).
+     At the end of the list the band goes, and what it leaves under the
+     pointer is then nothing to press: one press too many on the band opens
+     no page. */
   nav.long { padding-bottom: 40px; }
   /* A line that a band lies partly over is left out until it is clear of
      the band: nothing in the list is ever shown cut through. It can still
@@ -1689,6 +1690,13 @@ window.DebloatWords = (() => {
   //      there, takes nothing, and that second, too, starts again with
   //      every press refused. Ticking one box after another, or the same
   //      box twice, is not in its way: those were there.
+  // Presses that follow one another within a second are one hand going on,
+  // whether each was taken or not and wherever it fell: on a button, on
+  // one that was already there, on nothing at all. What was there to be
+  // pressed is what was there at the first of them, and every one of them
+  // starts the second of the second rule again. Three presses, the middle
+  // one on bare ground, used to get the third through to a button that
+  // changes the phone.
   // A press on a button that is switched off does nothing, and counts as a
   // press for all three: while the phone is busy the buttons are off, and
   // what takes the place of one when it has answered must not have the next
@@ -1749,21 +1757,29 @@ window.DebloatWords = (() => {
   const called = node => (node ? `${node.tagName} ${node.getAttribute('aria-label') || node.textContent.trim()}` : '');
   // How near a press is near enough to have been meant for the same place.
   const REACH = 72;
-  // Everything within reach of a press that could have taken it instead:
-  // what each is called and where it is. Only what is there to be pressed
-  // counts, not what something else is lying over or what is switched off.
+  // Everything in the window that is there to be pressed when a press is
+  // made: what each is called and where it is. Only what is there to be
+  // pressed counts, not what something else is lying over or what is
+  // switched off. Within reach of the press a thing is looked for at the
+  // part of it nearest the press, which is where the next press would find
+  // it; further off, at its middle.
   const around = (x, y) => {
     const out = [];
+    const between = (value, low, high) => Math.min(Math.max(value, low), Math.max(low, high));
     for (const node of document.querySelectorAll(PRESSABLE)) {
       const box = node.getBoundingClientRect();
-      if (!box.width || box.right < x - REACH || box.left > x + REACH || box.bottom < y - REACH || box.top > y + REACH) continue;
-      // Looked for at the part of it nearest the press.
-      const there = document.elementFromPoint(Math.min(Math.max(x, box.left + 1), box.right - 1), Math.min(Math.max(y, box.top + 1), box.bottom - 1));
+      const left = Math.max(box.left, 0) + 1;
+      const right = Math.min(box.right, innerWidth) - 1;
+      const top = Math.max(box.top, 0) + 1;
+      const bottom = Math.min(box.bottom, innerHeight) - 1;
+      if (!box.width || right < left || bottom < top) continue;
+      const close = box.right > x - REACH && box.left < x + REACH && box.bottom > y - REACH && box.top < y + REACH;
+      const there = document.elementFromPoint(between(close ? x : (left + right) / 2, left, right), between(close ? y : (top + bottom) / 2, top, bottom));
       if (there && (node.contains(there) || thing(there) === node)) out.push({ what: called(node), left: box.left, top: box.top });
     }
     return out;
   };
-  document.addEventListener('click', event => {
+  const guard = event => {
     const on = selector => Boolean(event.target.closest && event.target.closest(selector));
     const now = event.timeStamp;
     const x = event.clientX;
@@ -1778,10 +1794,13 @@ window.DebloatWords = (() => {
       const box = node.getBoundingClientRect();
       return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom && getComputedStyle(node).visibility !== 'hidden';
     }) : null;
+    // A hand that goes on pressing: this press is within a second of the
+    // last, taken or not.
+    const run = byHand && now - pressed.at < 1000;
     if (off) {
       event.stopPropagation();
       event.preventDefault();
-      pressed = { at: now, x, y, around: around(x, y) };
+      pressed = { at: now, x, y, around: run ? pressed.around : around(x, y) };
       wait(now + 1000);
       return;
     }
@@ -1826,8 +1845,15 @@ window.DebloatWords = (() => {
       nope(event.target.closest ? event.target.closest('.commits, .nav-item') : null);
       return;
     }
-    if (byHand) pressed = { at: now, x, y, around: around(x, y) };
-  }, true);
+    if (byHand) {
+      if (run) wait(now + 1000);
+      pressed = { at: now, x, y, around: run ? pressed.around : around(x, y) };
+    }
+  };
+  document.addEventListener('click', guard, true);
+  // The middle button opens a link, and is not a click: it is a press, and
+  // the link out to the web is not to be had by one that is not meant.
+  document.addEventListener('auxclick', guard, true);
   // A list turned with the wheel between two presses has moved because it
   // was meant to: what is under the pointer then is what is looked at, and
   // the third rule has nothing to say about it. Ticking down a list a line
@@ -2032,7 +2058,18 @@ window.DebloatWords = (() => {
     // No phone to scan: say what is in the way, not what the scan would say.
     if (state.link.kind !== 'ready') return fail(state.link.error || LINK_SAYS[state.link.kind]);
     const ready = state.phones.filter(p => p.state === 'device');
-    if (!ready.some(p => p.serial === state.serial)) state.serial = ready.length ? ready[0].serial : '';
+    // The phone that was chosen has gone, and there is another: it is that
+    // one's turn, and that is said, so that what is pressed next is not
+    // meant for the one that left.
+    let left = '';
+    if (!ready.some(p => p.serial === state.serial)) {
+      left = ready.length ? state.serial : '';
+      state.serial = ready.length ? ready[0].serial : '';
+      if (left) {
+        state.selected.clear();
+        state.detail = '';
+      }
+    }
     loadStuck();
 
     const result = await api(`/api/scan${query()}`);
@@ -2047,6 +2084,7 @@ window.DebloatWords = (() => {
     // its way was meant for what was there before.
     settle();
     render();
+    if (left) toast(`${left} is no longer connected. This window is now on ${state.serial}.`, { tone: 'warn' });
     return undefined;
   }
 
@@ -2349,14 +2387,18 @@ window.DebloatWords = (() => {
   // toast offers the way back where there is one. "undo" is what the toast's
   // Undo would restore: everything, except an app that was added to the phone
   // later and has now been uninstalled, which nothing here can bring back.
-  async function act(action, packages, { undo } = {}) {
+  // "serial" is the phone it is done to: the one being looked at when it is
+  // asked for, and for an Undo the one the thing was done to. With two
+  // phones plugged in, an Undo pressed after going over to the other one
+  // used to put the app back on that other phone.
+  async function act(action, packages, { undo, serial = state.serial } = {}) {
     const real = action === 'uninstall' || action === 'cleanup' ? 'remove' : action;
     const back = undo || (real === 'remove' ? packages.filter(pkg => !isApp(pkg)) : packages);
     if (real !== 'restore') spell(packages);
     for (const pkg of packages) state.pending.add(pkg);
     state.selected.clear();
     render();
-    const result = await api('/api/act', { method: 'POST', body: { action: real, packages, serial: state.serial } });
+    const result = await api('/api/act', { method: 'POST', body: { action: real, packages, serial } });
     for (const pkg of packages) state.pending.delete(pkg);
     log(action === 'uninstall' ? `Delete ${plural(packages.length, 'app', 'apps')} for good`
       : `${WORDS[action].verb} ${plural(packages.length, 'app', 'apps')}`, result.output || result.error);
@@ -2387,8 +2429,9 @@ window.DebloatWords = (() => {
     render();
     return toast(said.charAt(0).toUpperCase() + said.slice(1), {
       tone: result.partial ? 'warn' : '',
+      // On the phone it was done to, whichever is being looked at by then.
       undo: changed && real !== 'restore' && back.some(went)
-        ? () => act('restore', back.filter(went), { undo: [] }) : null,
+        ? () => act('restore', back.filter(went), { undo: [], serial }) : null,
     });
   }
 
@@ -2861,7 +2904,9 @@ window.DebloatWords = (() => {
         }, icon('refresh'))),
       ready.length > 1 ? el('div', { class: 'select' }, el('select', {
         'aria-label': 'Which phone',
-        onchange: e => { state.serial = e.target.value; state.selected.clear(); scan(); },
+        // What was said at the foot of the sidebar, and its Undo, were
+        // about the phone being left.
+        onchange: e => { state.serial = e.target.value; state.selected.clear(); untoast(); scan(); },
       }, ready.map(p => el('option', { value: p.serial, selected: p.serial === state.serial }, p.serial))), icon('more')) : null);
 
     const showCounts = state.scan && state.status !== 'error';
@@ -2877,15 +2922,19 @@ window.DebloatWords = (() => {
             const before = navSeen;
             fold(!folded);
             renderSide();
-            // The line pressed is a new one now: the keyboard stays on it,
-            // and the pages it brought out are brought into sight.
+            // The line pressed is a new one now: the keyboard stays on it.
+            // The list is left where it is: the pages brought out are under
+            // the line pressed, and in a window too short for them the band
+            // over the end of the list says how many more there are. Moved
+            // to show them, the list put another page under the hand that
+            // had pressed "More", and for a second none of them could be
+            // pressed.
             const again = document.querySelector('#side .nav-fold');
             if (again) again.focus({ preventScroll: true });
-            const list = document.querySelector('#side nav');
-            if (!folded) inSight(list.lastElementChild);
-            // Where the list had to move for that, the line pressed is no
-            // longer under the hand that pressed it, and another page is.
-            if (list.scrollTop !== was) moved(before);
+            // Shut, a list that was near its end has less to show and moves
+            // all the same: the line pressed is then no longer under the
+            // hand that pressed it, and another page is.
+            if (document.querySelector('#side nav').scrollTop !== was) moved(before);
           },
         }, icon('chevron'), el('span', {}, group.label), el('span', {})),
         folded ? null : group.items.map(item),
@@ -2945,8 +2994,22 @@ window.DebloatWords = (() => {
       // and has nothing to say about where the pages are.
       if (!nav.isConnected) return;
       // Whether the list is longer than its box, not counting the room it
-      // is given at its end for being so.
-      nav.classList.toggle('long', nav.scrollHeight - (nav.classList.contains('long') ? 36 : 0) > nav.clientHeight + 1);
+      // is given at its end for being so. That room is what the lower band
+      // takes, and as much more as puts the end of the list where a line
+      // rests at the top of the box. The list then comes to rest at its end
+      // as it does anywhere else, and stays where it is when "More" brings
+      // out pages under it: at an end that was no resting place it moved a
+      // part of a line then, and put the next page under the pointer.
+      const lastLine = nav.lastElementChild;
+      const natural = lastLine ? lastLine.offsetTop + lastLine.offsetHeight + 4 : 0;
+      const long = natural > nav.clientHeight + 1;
+      nav.classList.toggle('long', long);
+      if (long) {
+        const least = natural + 36 - nav.clientHeight;
+        const resting = [...nav.children].find(child => child.offsetTop - 40 >= least);
+        const end = resting ? resting.offsetTop - 40 : least;
+        nav.style.paddingBottom = `${end + nav.clientHeight - natural + 4}px`;
+      } else nav.style.paddingBottom = '';
       navAt = nav.scrollTop;
       // Pressed until the list is at its top, the upper band goes, and the
       // first page is where it was: one press too many is for the band.
@@ -3010,7 +3073,10 @@ window.DebloatWords = (() => {
       el('div', { class: 'nav-wrap' }, nav, up, down));
     // Drawn again, it is where it was left: as long as it was, first, or
     // the end of it could not be gone back to.
-    if (before && before.classList.contains('long')) nav.classList.add('long');
+    if (before && before.classList.contains('long')) {
+      nav.classList.add('long');
+      nav.style.paddingBottom = before.style.paddingBottom;
+    }
     nav.scrollTop = at;
     edges();
     requestAnimationFrame(edges);
@@ -3045,7 +3111,15 @@ window.DebloatWords = (() => {
     const top = node.offsetTop;
     const bottom = top + node.offsetHeight;
     if (top < nav.scrollTop + 40) nav.scrollTop = Math.max(0, top - 40);
-    else if (bottom > nav.scrollTop + nav.clientHeight - 40) nav.scrollTop = bottom - nav.clientHeight + 40;
+    else if (bottom > nav.scrollTop + nav.clientHeight - 40) {
+      // Brought up from under the lower band, the list is put where it
+      // would come to rest by itself: on the first line that leaves this
+      // one in sight. Put anywhere else, it was pulled back to such a line
+      // afterwards, and the page being looked at went under the band again.
+      const need = bottom - nav.clientHeight + 40;
+      const line = [...nav.children].find(child => child.offsetTop - 40 >= need);
+      nav.scrollTop = line ? line.offsetTop - 40 : need;
+    }
   }
 
   function navItem(id, count) {
@@ -4901,16 +4975,20 @@ window.DebloatWords = (() => {
   // What just happened, and the way back where there is one. It stays long
   // enough to be read and reached without hurrying, and can be closed.
   let toastTimer = 0;
+  // Takes away what is said at the foot of the sidebar. It is gone from
+  // the page, not only from sight: nothing stale is left for a screen
+  // reader to come across.
+  function untoast() {
+    const node = document.getElementById('toast');
+    clearTimeout(toastTimer);
+    node.className = 'toast';
+    node.replaceChildren();
+    document.body.classList.remove('has-toast');
+  }
   function toast(text, { tone = '', undo = null } = {}) {
     const node = document.getElementById('toast');
     clearTimeout(toastTimer);
-    // Closed, it is gone from the page, not only from sight: nothing stale
-    // is left for a screen reader to come across.
-    const close = () => {
-      node.className = 'toast';
-      node.replaceChildren();
-      document.body.classList.remove('has-toast');
-    };
+    const close = untoast;
     node.className = `toast show ${tone}`;
     document.body.classList.add('has-toast');
     set(node,
