@@ -104,9 +104,11 @@ What you get:
   let through, only one that has been still. Such a button also waits out
   the first second of being where it is: one that has only just come up, or
   that the wheel, a key or a change of page has just brought under the
-  pointer, is dimmed and takes nothing until it has stood still. The button
-  that fetches the community list from the web waits in the same way. The
-  cards' keys wait too. And for a second after any press, another one near
+  pointer, is dimmed and takes nothing until it has stood still. A button
+  is known by what it would do and to which app, not by its words, so that
+  one beside it which reads the same is never taken for it. Whatever
+  fetches the community list from the web waits in the same way, the line
+  for it in Find anything included. The cards' keys wait too. And for a second after any press, another one near
   it is taken only by what was already there: whatever has just come under
   the pointer, or moved there, takes nothing. An app's panel that goes over
   to another app has that app's buttons, which wait their second like any
@@ -126,6 +128,8 @@ What you get:
   Crush Saga"), and anything else gets a name worked out from its package
   ("Motorola time weather widget" for `com.motorola.timeweatherwidget`),
   set lighter than a name that is known, because it is only a reading.
+  Two apps that would read the same are told apart by the end of their
+  package names: "Samsung (cmh)" and "Samsung (mlp)".
   Any row opens a panel with everything known about that app, its package
   name, and the buttons to act on it alone.
 - **Overview**: what can go and the one button that deals with it; then

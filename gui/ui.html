@@ -1800,10 +1800,17 @@ window.DebloatWords = (() => {
   // pointer at rest, a key that ticked a box and brought the bar up, a page
   // gone to from the keyboard, a window made larger. Looking at what was
   // pressed before could never see them all.
-  // The number on a button ("Remove 7", then "Remove 6") is not part of
-  // what it is called: that is the same button, counting. Where it is, is
-  // where its middle is: a button gives a little under the press, and its
-  // middle stays put.
+  // What a button is, is what it would do, and to what: "restore
+  // com.samsung.mlp". Its words will not do. Three apps on one phone can
+  // all read "Samsung", and a list turned by one line then has the next
+  // one's "Put back" in the same place under the same words: it was taken
+  // for the one that had stood there. Every such button says what it is in
+  // `data-does`; one that only counts ("Remove 7", then "Remove 6") says so
+  // without its number, and is the same button. One that says nothing is
+  // known by its words in full.
+  // Where it is, is where its middle is: a button gives a little under the
+  // press, and its middle stays put. One whose words have grown with its
+  // number has moved its middle and kept a side: that is the same place.
   // Only a button that is there to be pressed is kept: not one that is
   // switched off, or under something else, or out of sight, or in the bar
   // while the bar is away. The bar keeps its last buttons while it is
@@ -1819,12 +1826,13 @@ window.DebloatWords = (() => {
     return at(x, y) || at(box.left + 3, box.top + 3) || at(box.right - 3, box.top + 3)
       || at(box.left + 3, box.bottom - 3) || at(box.right - 3, box.bottom - 3);
   };
-  const mark = node => `${called(node).replace(/\d+/g, '#')}${node.disabled ? ', off' : ''}`;
+  const mark = node => `${node.dataset.does || called(node)}${node.disabled ? ', off' : ''}`;
   const middle = box => [box.left + box.width / 2, box.top + box.height / 2];
   const placed = (node, box) => {
     const what = mark(node);
     const [x, y] = middle(box);
-    return there.find(was => was.what === what && Math.abs(was.x - x) < 4 && Math.abs(was.y - y) < 4);
+    return there.find(was => was.what === what && Math.abs(was.y - y) < 4
+      && (Math.abs(was.x - x) < 4 || Math.abs(was.left - box.left) < 4 || Math.abs(was.right - box.right) < 4));
   };
   const watch = () => {
     const now = performance.now();
@@ -1836,7 +1844,7 @@ window.DebloatWords = (() => {
         continue;
       }
       const [x, y] = middle(box);
-      const seen = placed(node, box) || { what: mark(node), x, y, since: now };
+      const seen = placed(node, box) || { what: mark(node), x, y, left: box.left, right: box.right, since: now };
       next.push(seen);
       node.classList.toggle('fresh', now - seen.since < 1000);
     }
@@ -2603,7 +2611,7 @@ window.DebloatWords = (() => {
       // Cut off, the phone never said what it had done: it may have been
       // done, and it may not.
       return toast(away ? `${serial} is no longer connected, so it is not known whether that was done. This window is now on ${state.serial}, where nothing was changed.`
-        : result.error, { tone: 'bad', stay: away });
+        : result.error, { tone: 'bad', then: moved.trim() });
     }
     const lines = (result.output || '').split('\n');
     const done = lines.find(l => l.startsWith('Done:') || l.startsWith('Nothing was changed')) || 'Done.';
@@ -2613,7 +2621,7 @@ window.DebloatWords = (() => {
     // of them: the phone's maker has them locked.
     if (real !== 'restore' && packages.every(pkg => how.has(pkg) && how.get(pkg).said === 'FAILED')) {
       render();
-      return toast(`${packages.length === 1 ? `${names.get(packages[0])} is` : 'They are'} locked by the phone's maker. Nothing was changed.${moved}`, { tone: 'warn', stay: away });
+      return toast(`${packages.length === 1 ? `${names.get(packages[0])} is` : 'They are'} locked by the phone's maker. Nothing was changed.${moved}`, { tone: 'warn', then: moved.trim() });
     }
     // In this window's words: the tool says "restored" for what is called
     // putting back here. One app is named, with what became of it: "1 put
@@ -2631,7 +2639,7 @@ window.DebloatWords = (() => {
     render();
     return toast(`${one || `${said.charAt(0).toUpperCase()}${said.slice(1)}${moved && !/[.!?]$/.test(said) ? '.' : ''}`}${moved}`, {
       tone: result.partial || away ? 'warn' : '',
-      stay: away,
+      then: moved.trim(),
       // On the phone it was done to. There is none for a phone that has
       // gone: what was removed from it can be put back from Already off
       // when it is plugged in again.
@@ -2805,13 +2813,44 @@ window.DebloatWords = (() => {
     return state.scan.reasons;
   };
   // What to call each app, the same wherever it is named.
+  // Two apps that would be called the same are told apart by the end of
+  // their package names, which is where they differ: com.samsung.cmh and
+  // com.samsung.mlp both read "Samsung", and are "Samsung (cmh)" and
+  // "Samsung (mlp)". Otherwise a list has three lines that say the same
+  // thing, and what is said afterwards cannot say which of them it was.
+  // Only what the rules call an app is its name for certain (`given`).
   const named = () => {
     if (!state.scan) return new Map();
-    if (!state.scan.names) state.scan.names = Words.names(state.scan.lists, state.scan.known);
+    if (!state.scan.names) {
+      const given = Words.names(state.scan.lists, state.scan.known);
+      const shown = new Map(given);
+      const alike = new Map();
+      const all = new Set(Object.values(state.scan.lists).flat().map(row => row.pkg));
+      for (const change of state.scan.changes || []) all.add(change.pkg);
+      for (const pkg of all) {
+        const name = Words.nameOf(pkg, given);
+        alike.set(name, [...(alike.get(name) || []), pkg]);
+      }
+      for (const [name, twins] of alike) {
+        if (twins.length < 2) continue;
+        for (const pkg of twins) {
+          // As much of its end as no other of them ends with.
+          const parts = pkg.split('.');
+          let tail = pkg;
+          for (let n = 1; n <= parts.length; n++) {
+            tail = parts.slice(-n).join('.');
+            if (!twins.some(other => other !== pkg && (other === tail || other.endsWith(`.${tail}`)))) break;
+          }
+          shown.set(pkg, `${name} (${tail})`);
+        }
+      }
+      state.scan.given = given;
+      state.scan.names = shown;
+    }
     return state.scan.names;
   };
   const nameOf = pkg => Words.nameOf(pkg, named());
-  const sureOf = pkg => Words.sure(pkg, named());
+  const sureOf = pkg => Words.sure(pkg, state.scan ? (named(), state.scan.given) : new Map());
   const describe = (row, list) => Words.describe(row, list, known(), named());
   // Can this one still put apps on the phone?
   const reinstalls = pkg => Boolean(state.scan) && (state.scan.installers || []).some(item => item.pkg === pkg && item.active);
@@ -3539,7 +3578,8 @@ window.DebloatWords = (() => {
     // `outward` is for the one that fetches something from the web: it
     // waits its second like a button that changes the phone.
     const button = (label, run, iconName, outward = false) => el('button', {
-      class: `btn small${outward ? ' commits' : ''}`, onclick: run, disabled: state.pending.size > 0 || state.listing,
+      class: `btn small${outward ? ' commits' : ''}`, 'data-does': outward ? 'community on' : null,
+      onclick: run, disabled: state.pending.size > 0 || state.listing,
     }, icon(iconName, 16), label);
     const out = [];
 
@@ -3601,7 +3641,7 @@ window.DebloatWords = (() => {
     const moved = await scan({ quiet: true });
     const n = Number(state.scan && state.scan.meta.community) || 0;
     return toast(`${moved ? `${moved} ` : ''}${on ? `The community list is in use: ${n} apps described. What it recommends removing is under With a catch.`
-      : 'The community list is no longer used.'}`, { tone: moved ? 'warn' : '', stay: Boolean(moved), undo: on ? () => community(false) : null });
+      : 'The community list is no longer used.'}`, { tone: moved ? 'warn' : '', then: moved, undo: on ? () => community(false) : null });
   }
 
   function changesCard() {
@@ -3630,6 +3670,7 @@ window.DebloatWords = (() => {
           ? el('span', { class: 'chip' }, 'cannot be put back')
           : el('button', {
             class: 'btn small commits',
+            'data-does': `restore ${change.pkg}`,
             disabled: state.pending.size > 0,
             'aria-label': `Put ${name} back`,
             onclick: () => act('restore', [change.pkg], { undo: [] }),
@@ -3814,6 +3855,8 @@ window.DebloatWords = (() => {
     // Lime is for what can be undone. What deletes for good is plain, red.
     const button = (action, primary) => el('button', {
       class: `btn commits${!primary ? '' : final ? ' risky' : ' primary'}`,
+      // The same button whatever its number; another once it deletes for good.
+      'data-does': `bar ${action}${primary && final ? ' for good' : ''}`,
       disabled: state.pending.size > 0,
       onclick: () => run(action),
     }, icon(WORDS[action].icon), primary ? says[action] : WORDS[action].verb);
@@ -3936,7 +3979,7 @@ window.DebloatWords = (() => {
     const final = items.some(row => row.app);
     const dialog = document.getElementById('dialog');
     const summary = el('div', { class: 'grow', role: 'status' });
-    const confirm = el('button', { class: 'btn primary commits' });
+    const confirm = el('button', { class: 'btn primary commits', 'data-does': 'review' });
     const cancel = el('button', { class: 'btn lead', onclick: () => dialog.close() }, 'Cancel');
     // How many were kept at the last question, said until a box is ticked.
     let spared = 0;
@@ -3954,6 +3997,7 @@ window.DebloatWords = (() => {
         set(summary, spared ? `Kept ${spared}. ` : null, cleanupSays(apps, system));
         set(confirm, icon('trash'), cleanupLabel(apps, system));
         confirm.className = `${cleanupClass(apps)} commits`;
+        confirm.dataset.does = `review${apps ? ' for good' : ''}`;
         confirm.disabled = picked.size === 0;
       },
     });
@@ -4350,6 +4394,7 @@ window.DebloatWords = (() => {
     const mark = row => magic.tile(row.pkg, picked.has(row.pkg) ? 'orbit' : 'keep');
     const go = el('button', {
       class: 'btn primary commits',
+      'data-does': 'wizard',
       onclick: async () => {
         // What cannot be undone is asked about once more, by name. Saying
         // no unticks it: what is left can all be undone, the button is lime
@@ -4378,6 +4423,7 @@ window.DebloatWords = (() => {
         set(note, spared ? `Kept ${spared}. ` : null, cleanupSays(apps, system));
         set(go, icon('trash'), cleanupLabel(apps, system));
         go.className = `${cleanupClass(apps)} commits`;
+        go.dataset.does = `wizard${apps ? ' for good' : ''}`;
         go.disabled = picked.size === 0;
         return undefined;
       },
@@ -4489,7 +4535,8 @@ window.DebloatWords = (() => {
     const ready = state.status === 'ready';
     const here = ready && !away;
     if (away && ready) wizTake();
-    const elsewhere = `I am on ${state.serial} now, and have changed nothing on it.`;
+    const elsewhere = ready ? `I am on ${state.serial} now, and have changed nothing on it.`
+      : `${state.serial} is not answering either, and nothing on it has been changed.`;
     const removed = count('removed');
     const deleted = count('uninstalled');
     const off = count('switched off');
@@ -4625,7 +4672,8 @@ window.DebloatWords = (() => {
       return wizShow({
         step: 'done',
         line: 'That did not work.',
-        sub: away ? `${serial} is no longer connected, so I cannot tell what was put back. I am on ${state.serial} now, and have changed nothing on it.` : result.error,
+        sub: away ? `${serial} is no longer connected, so I cannot tell what was put back. ${ready ? `I am on ${state.serial} now, and have changed nothing on it.`
+          : `${state.serial} is not answering either, and nothing on it has been changed.`}` : result.error,
         buttons: [
           away && ready ? el('button', { class: 'btn', onclick: wizFound }, 'Look at this phone', icon('next'))
             : el('button', { class: 'btn', onclick: wizScan }, icon('refresh'), ready ? 'Scan again' : 'Look again'),
@@ -4675,7 +4723,8 @@ window.DebloatWords = (() => {
       return wizShow({
         step: 'done',
         line: 'It would not restart.',
-        sub: away ? `${serial} is no longer connected. I am on ${state.serial} now, and have changed nothing on it.` : result.error,
+        sub: away ? `${serial} is no longer connected. ${ready ? `I am on ${state.serial} now, and have changed nothing on it.`
+          : `${state.serial} is not answering either, and nothing on it has been changed.`}` : result.error,
         buttons: [
           away && ready ? el('button', { class: 'btn', onclick: wizFound }, 'Look at this phone', icon('next')) : null,
           el('button', { class: 'btn primary', onclick: closeWizard }, 'Close'),
@@ -4810,14 +4859,14 @@ window.DebloatWords = (() => {
     };
     const buttons = kept ? null
       : stuck ? [el('div', { class: 'pair' },
-        el('button', { class: 'btn commits', 'aria-label': `Try again to remove ${said.title}`, disabled: busy, onclick: () => one(row.app ? 'uninstall' : 'remove', row.app) }, icon('refresh'), 'Try again')),
+        el('button', { class: 'btn commits', 'data-does': `retry ${pkg}`, 'aria-label': `Try again to remove ${said.title}`, disabled: busy, onclick: () => one(row.app ? 'uninstall' : 'remove', row.app) }, icon('refresh'), 'Try again')),
       el('p', {}, 'A system update can lift a lock like this. Trying again does no harm.')]
-      : off ? el('div', { class: 'pair' }, el('button', { class: 'btn primary commits', 'aria-label': `Put ${said.title} back`, disabled: busy, onclick: () => one('restore') }, icon('restore'), 'Put back'))
+      : off ? el('div', { class: 'pair' }, el('button', { class: 'btn primary commits', 'data-does': `restore ${pkg}`, 'aria-label': `Put ${said.title} back`, disabled: busy, onclick: () => one('restore') }, icon('restore'), 'Put back'))
         // Not lime: it cannot be undone. It asks first, and says so.
-        : row.app ? el('div', { class: 'pair' }, el('button', { class: 'btn risky commits', 'aria-label': `Delete ${said.title} for good…`, disabled: busy, onclick: () => one('uninstall', true) }, icon('trash'), 'Delete for good…'))
+        : row.app ? el('div', { class: 'pair' }, el('button', { class: 'btn risky commits', 'data-does': `uninstall ${pkg}`, 'aria-label': `Delete ${said.title} for good…`, disabled: busy, onclick: () => one('uninstall', true) }, icon('trash'), 'Delete for good…'))
           : [el('div', { class: 'pair' },
-            el('button', { class: 'btn primary commits', 'aria-label': `Remove ${said.title}`, disabled: busy, onclick: () => one('remove') }, icon('trash'), 'Remove'),
-            el('button', { class: 'btn commits', 'aria-label': `Silence ${said.title}`, disabled: busy, onclick: () => one('mute') }, icon('mute'), 'Silence')),
+            el('button', { class: 'btn primary commits', 'data-does': `remove ${pkg}`, 'aria-label': `Remove ${said.title}`, disabled: busy, onclick: () => one('remove') }, icon('trash'), 'Remove'),
+            el('button', { class: 'btn commits', 'data-does': `mute ${pkg}`, 'aria-label': `Silence ${said.title}`, disabled: busy, onclick: () => one('mute') }, icon('mute'), 'Silence')),
           el('p', {}, 'Silence leaves the app where it is, and stops its notifications and anything it does in the background.')];
 
     const head = el('div', { class: 'detail-head' },
@@ -4850,7 +4899,7 @@ window.DebloatWords = (() => {
             // It sends the package name off this computer: it waits like a
             // button that changes the phone.
             el('a', {
-              class: 'btn small commits', target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Look ${said.title} up on the web`,
+              class: 'btn small commits', 'data-does': `web ${pkg}`, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Look ${said.title} up on the web`,
               href: `https://www.google.com/search?q=${encodeURIComponent(`"${pkg}" android`)}`,
             }, icon('external', 16), 'Look it up on the web'))));
     panel.hidden = false;
@@ -4896,6 +4945,10 @@ window.DebloatWords = (() => {
       add('Do', 'Restart the phone', '', 'power', restart);
       add('Do', listed ? 'Stop using the community list' : 'Get the community list',
         listed ? `${listed} apps described` : 'says what most apps are', 'users', () => community(!listed), true);
+      // It fetches from the web, or drops what was fetched: in the list of
+      // what was found it waits like the button for it. Typing "com", the
+      // start of every package name, puts it first, under a pointer at rest.
+      out[out.length - 1].does = listed ? 'community off' : 'community on';
       add('Do', 'See what is on the phone\'s screen', '', 'eye', () => { go('activity'); inspect(); }, true);
       add('Do', state.watch ? 'Stop watching for installs' : 'Watch for installs', '', 'radio', () => { go('activity'); toggleWatch(); }, true);
     }
@@ -4940,9 +4993,17 @@ window.DebloatWords = (() => {
     const list = el('div', { class: 'palette-list', id: 'palette-list', role: 'listbox' });
     let shown = [];
     let at = 0;
-    const pick = i => {
+    // Chosen with Return (`key`), a row that waits is asked as a press on
+    // it would be: one typed for has only just come, like one pressed.
+    const pick = (i, key = null) => {
       const item = shown[i];
       if (!item) return;
+      const node = list.querySelectorAll('.palette-item')[i];
+      if (key && item.does && node && (key.timeStamp < armed || !steady(node, key.timeStamp))) {
+        wait(key.timeStamp + 1000);
+        nope(node);
+        return;
+      }
       dialog.close();
       item.run();
     };
@@ -4985,7 +5046,8 @@ window.DebloatWords = (() => {
         // what is said about it, that is.
         const why = named ? item.hint : need.every(word => item.pkg.toLowerCase().includes(word)) ? item.pkg : item.about;
         return [head, el('div', {
-          class: `palette-item${i === at ? ' on' : ''}`, role: 'option', 'aria-selected': String(i === at),
+          class: `palette-item${i === at ? ' on' : ''}${item.does ? ' commits' : ''}`, 'data-does': item.does || null,
+          role: 'option', 'aria-selected': String(i === at),
           onclick: () => pick(i),
           onpointermove: () => { if (at !== i) { at = i; mark(); } },
         }, item.pkg ? appGlyph(item.pkg, item.about) : icon(item.icon), el('span', { class: 'label' }, item.label),
@@ -5001,7 +5063,7 @@ window.DebloatWords = (() => {
         mark();
       } else if (event.key === 'Enter') {
         event.preventDefault();
-        pick(at);
+        pick(at, event);
       }
     });
     set(dialog,
@@ -5125,7 +5187,7 @@ window.DebloatWords = (() => {
         // Lime only where everything it does can be undone. What deletes
         // for good is plain and red, and asks first.
         keys(null, going.length
-          ? el('button', { class: `${cleanupClass(final)} answer commits${final ? ' wide' : ''}`, onclick: () => agree(going) }, icon('trash'), final ? `${does}…` : does)
+          ? el('button', { class: `${cleanupClass(final)} answer commits${final ? ' wide' : ''}`, 'data-does': `tally${final ? ' for good' : ''}`, onclick: () => agree(going) }, icon('trash'), final ? `${does}…` : does)
           : el('button', { class: 'btn primary answer', onclick: cancel }, icon('check'), 'Done'), final > 0));
       top();
       // Back, not the button that does it: the keys that answered the last
@@ -5161,10 +5223,10 @@ window.DebloatWords = (() => {
         // different thing to press, and a press too many is not taken.
         keys(
           el('button', {
-            class: 'btn answer keep commits', 'aria-label': `Keep ${said.title}`, 'aria-keyshortcuts': 'K', onclick: () => answer('keep'),
+            class: 'btn answer keep commits', 'data-does': `keep ${row.pkg}`, 'aria-label': `Keep ${said.title}`, 'aria-keyshortcuts': 'K', onclick: () => answer('keep'),
           }, icon('shield'), 'Keep', el('kbd', {}, 'K')),
           el('button', {
-            class: 'btn answer commits', 'aria-label': `Remove ${said.title}`, 'aria-keyshortcuts': 'R', onclick: () => answer('remove'),
+            class: 'btn answer commits', 'data-does': `mark ${row.pkg}`, 'aria-label': `Remove ${said.title}`, 'aria-keyshortcuts': 'R', onclick: () => answer('remove'),
           }, icon('trash'), 'Remove', el('kbd', {}, 'R'))));
       top();
       // Keep is where the keyboard starts on every card, so that Return or
@@ -5292,7 +5354,7 @@ window.DebloatWords = (() => {
     set(node,
       el('p', {}, tip.text),
       el('button', { class: 'btn quiet small x', 'aria-label': 'Close', title: 'Close', onclick: heard }, icon('x', 16)),
-      tip.label ? el('button', { class: `btn small do${tip.outward ? ' commits' : ''}`, onclick: () => { heard(); tip.run(); } }, tip.label) : null);
+      tip.label ? el('button', { class: `btn small do${tip.outward ? ' commits' : ''}`, 'data-does': tip.outward ? 'community on' : null, onclick: () => { heard(); tip.run(); } }, tip.label) : null);
   }
 
   // ---- Activity ------------------------------------------------------------
@@ -5330,6 +5392,7 @@ window.DebloatWords = (() => {
   // What just happened, and the way back where there is one. It stays long
   // enough to be read and reached without hurrying, and can be closed.
   let toastTimer = 0;
+  let toasts = 0;       // how many things have been said there: each Undo is its own
   // Takes away what is said at the foot of the sidebar. It is gone from
   // the page, not only from sight: nothing stale is left for a screen
   // reader to come across.
@@ -5342,7 +5405,10 @@ window.DebloatWords = (() => {
   }
   // `stay` keeps it until it is closed, or something else is said: that the
   // window is on another phone is not to be missed for having looked away.
-  function toast(text, { tone = '', undo = null, stay = false } = {}) {
+  // `then` is what is said, and stays, once this has had its time: what
+  // became of the thing being done is long, and in a small window it leaves
+  // little room for the list of pages over it.
+  function toast(text, { tone = '', undo = null, stay = false, then = '' } = {}) {
     const node = document.getElementById('toast');
     clearTimeout(toastTimer);
     const close = untoast;
@@ -5353,8 +5419,8 @@ window.DebloatWords = (() => {
       el('button', { class: 'btn quiet small x', 'aria-label': 'Close', title: 'Close', onclick: close }, icon('x', 16)),
       // Named for what it would undo: the Undo of the next thing said here
       // is in the same place with the same word on it, and is another thing.
-      undo ? el('button', { class: 'btn small undo commits', 'aria-label': `Undo: ${text}`, onclick: () => { close(); undo(); } }, icon('undo', 16), 'Undo') : null);
-    toastTimer = stay ? 0 : setTimeout(close, undo ? 20000 : 8000);
+      undo ? el('button', { class: 'btn small undo commits', 'data-does': `undo ${toasts += 1}`, 'aria-label': `Undo: ${text}`, onclick: () => { close(); undo(); } }, icon('undo', 16), 'Undo') : null);
+    toastTimer = stay ? 0 : setTimeout(then ? () => toast(then, { tone: 'warn', stay: true }) : close, undo || then ? 20000 : 8000);
   }
 
   // A question with two answers. Asked from inside a dialog that is already
@@ -5363,6 +5429,7 @@ window.DebloatWords = (() => {
   // button, with its words in red, and the way back is the one that stands
   // out. Either way the way back is where the keyboard starts: Return must
   // not agree to something by accident.
+  let questions = 0;    // how many questions have been asked: each one's yes is its own
   function ask({ title, text, yes, no = 'Cancel', risky = false }) {
     const dialog = document.getElementById('dialog');
     const held = dialog.open
@@ -5383,7 +5450,8 @@ window.DebloatWords = (() => {
         }
         resolve(answer);
       };
-      const agree = el('button', { class: risky ? 'btn risky commits' : 'btn primary commits', onclick: () => done(true) }, yes);
+      questions += 1;
+      const agree = el('button', { class: risky ? 'btn risky commits' : 'btn primary commits', 'data-does': `agree ${questions}`, onclick: () => done(true) }, yes);
       const refuse = el('button', { class: risky ? 'btn primary' : 'btn', onclick: () => done(false) }, no);
       set(dialog,
         el('div', { class: 'dialog-head' }, el('h2', {}, title), el('p', {}, text)),
