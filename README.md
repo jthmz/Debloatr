@@ -101,15 +101,19 @@ What you get:
   one, no press does anything. A button that changes the phone, or answers
   a card, waits a second longer, dimmed until it is ready. Pressed too soon
   it shakes its head and waits again: a hand that goes on pressing is never
-  let through, only one that has been still. The cards' keys wait the same
-  way. And for a second after any press, another one near it is taken only
-  by what was already there: whatever has just come under the pointer, or
-  moved there, takes nothing. An app's panel that goes over to another app
-  has that app's buttons, which wait their second like any others that
-  have just come. A press on a button that is switched off while the phone
-  is busy counts as a press too, and so does one from the keyboard. Turning
-  a list with the wheel between two presses does not make the second a
-  fresh start. Unsteady hands press twice.
+  let through, only one that has been still. Such a button also waits out
+  the first second of being where it is: one that has only just come up, or
+  that the wheel, a key or a change of page has just brought under the
+  pointer, is dimmed and takes nothing until it has stood still. The button
+  that fetches the community list from the web waits in the same way. The
+  cards' keys wait too. And for a second after any press, another one near
+  it is taken only by what was already there: whatever has just come under
+  the pointer, or moved there, takes nothing. An app's panel that goes over
+  to another app has that app's buttons, which wait their second like any
+  others that have just come. A press on a button that is switched off
+  while the phone is busy counts as a press too, and so does one from the
+  keyboard. Turning a list with the wheel between two presses does not make
+  the second a fresh start. Unsteady hands press twice.
 - **One at a time**. The apps under With a catch each have one. Instead of
   a list to puzzle over, they come one to a card: what it is, the catch,
   and two big buttons, Keep or Remove, at the foot of the window: in sight
@@ -150,7 +154,8 @@ What you get:
   community list.
 - **Undo** on every change that has one, said at the foot of the sidebar
   where it is never on top of something to press, and **Recent changes**
-  with a Put back beside each.
+  with a Put back beside each. A change to one app is said by its name, so
+  that what was done is plain to see.
 - **More than one phone**. With several plugged in, the sidebar has a box
   to choose between them, which waits while a phone is being worked on.
   The window is on one phone at a time: going over to another clears away
@@ -159,8 +164,9 @@ What you get:
   can be done to the other. A restart waits for the phone that was
   restarted. If the phone the window is on is unplugged and another is
   taken up, the window says so, with both their names, in the same breath
-  as what became of the thing it was doing; the wizard says it on his own
-  screen, and goes no further on the new phone until he is told to.
+  as what became of the thing it was doing, and goes on saying it until it
+  is closed; the wizard says it on his own screen, and goes no further on
+  the new phone until he is told to.
 - **Activity**: what is on the phone's screen right now, a live watch for
   installs, and the phone's own answer to everything the app asked.
 - **Restart phone**, offered after a cleanup, so the lock and home screens
