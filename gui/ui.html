@@ -1804,7 +1804,21 @@ window.DebloatWords = (() => {
   // what it is called: that is the same button, counting. Where it is, is
   // where its middle is: a button gives a little under the press, and its
   // middle stays put.
+  // Only a button that is there to be pressed is kept: not one that is
+  // switched off, or under something else, or out of sight, or in the bar
+  // while the bar is away. The bar keeps its last buttons while it is
+  // away, and for the first moment of its coming back they stand where
+  // those stood.
   let there = [];
+  const reach = (node, box) => {
+    const [x, y] = middle(box);
+    const at = (px, py) => {
+      const hit = document.elementFromPoint(px, py);
+      return Boolean(hit) && node.contains(hit);
+    };
+    return at(x, y) || at(box.left + 3, box.top + 3) || at(box.right - 3, box.top + 3)
+      || at(box.left + 3, box.bottom - 3) || at(box.right - 3, box.bottom - 3);
+  };
   const mark = node => `${called(node).replace(/\d+/g, '#')}${node.disabled ? ', off' : ''}`;
   const middle = box => [box.left + box.width / 2, box.top + box.height / 2];
   const placed = (node, box) => {
@@ -1817,7 +1831,10 @@ window.DebloatWords = (() => {
     const next = [];
     for (const node of document.querySelectorAll('.commits')) {
       const box = node.getBoundingClientRect();
-      if (!box.width || !box.height) continue;
+      if (!box.width || !box.height || !reach(node, box)) {
+        node.classList.remove('fresh');
+        continue;
+      }
       const [x, y] = middle(box);
       const seen = placed(node, box) || { what: mark(node), x, y, since: now };
       next.push(seen);
