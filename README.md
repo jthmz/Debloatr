@@ -107,7 +107,9 @@ What you get:
   moved there, takes nothing. An app's panel that goes over to another app
   has that app's buttons, which wait their second like any others that
   have just come. A press on a button that is switched off while the phone
-  is busy counts as a press too. Unsteady hands press twice.
+  is busy counts as a press too, and so does one from the keyboard. Turning
+  a list with the wheel between two presses does not make the second a
+  fresh start. Unsteady hands press twice.
 - **One at a time**. The apps under With a catch each have one. Instead of
   a list to puzzle over, they come one to a card: what it is, the catch,
   and two big buttons, Keep or Remove, at the foot of the window: in sight
@@ -150,9 +152,15 @@ What you get:
   where it is never on top of something to press, and **Recent changes**
   with a Put back beside each.
 - **More than one phone**. With several plugged in, the sidebar has a box
-  to choose between them. What is done goes to the one chosen, and an Undo
-  goes to the phone it was done to. If the chosen phone is unplugged and
-  another is taken up, the window says so.
+  to choose between them, which waits while a phone is being worked on.
+  The window is on one phone at a time: going over to another clears away
+  everything that was about the last one, its list, its open panel, any
+  question being asked and any Undo, so that nothing meant for one phone
+  can be done to the other. A restart waits for the phone that was
+  restarted. If the phone the window is on is unplugged and another is
+  taken up, the window says so, with both their names, in the same breath
+  as what became of the thing it was doing; the wizard says it on his own
+  screen, and goes no further on the new phone until he is told to.
 - **Activity**: what is on the phone's screen right now, a live watch for
   installs, and the phone's own answer to everything the app asked.
 - **Restart phone**, offered after a cleanup, so the lock and home screens

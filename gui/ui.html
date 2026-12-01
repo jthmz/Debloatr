@@ -1632,7 +1632,8 @@ window.DebloatWords = (() => {
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const query = () => (state.serial ? `?serial=${encodeURIComponent(state.serial)}` : '');
+  const queryFor = serial => (serial ? `?serial=${encodeURIComponent(serial)}` : '');
+  const query = () => queryFor(state.serial);
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   // "2026-11-23T22:08:41Z" -> "3 min ago"
@@ -1697,6 +1698,11 @@ window.DebloatWords = (() => {
   // starts the second of the second rule again. Three presses, the middle
   // one on bare ground, used to get the third through to a button that
   // changes the phone.
+  // A press from the keyboard that is taken is one of them in time, though
+  // it has no place: Return on "Choose what goes", a press on bare ground
+  // and then one where the cleanup's button had come used to run the
+  // cleanup. So is the first press of a hand in the second after the screen
+  // has changed, whatever it was that changed it.
   // A press on a button that is switched off does nothing, and counts as a
   // press for all three: while the phone is busy the buttons are off, and
   // what takes the place of one when it has answered must not have the next
@@ -1729,8 +1735,10 @@ window.DebloatWords = (() => {
   };
   let armed = 0;        // when buttons that change the phone take a press again
   let arming = 0;
-  // The last press: when, where, and what was within reach of it then.
-  let pressed = { at: 0, x: 0, y: 0, around: [] };
+  // The last press: when, where, what was there to be pressed at the first
+  // press of the run it belongs to, and whether a list has been turned
+  // with the wheel since.
+  let pressed = { at: 0, x: 0, y: 0, around: [], turned: false };
   const wait = until => {
     armed = Math.max(armed, until);
     document.body.classList.add('settling');
@@ -1779,6 +1787,15 @@ window.DebloatWords = (() => {
     }
     return out;
   };
+  // A press from the keyboard that was taken. It has no place, and takes
+  // none from the hand: between two presses of a hand it only keeps the
+  // run going. Coming first, it is the first of the run, and what was
+  // there to be pressed is what was there when it was made.
+  const NOWHERE = -1e6;
+  const struck = now => {
+    if (now - pressed.at < 1000) pressed.at = now;
+    else pressed = { at: now, x: NOWHERE, y: NOWHERE, around: around(NOWHERE, NOWHERE), turned: false };
+  };
   const guard = event => {
     const on = selector => Boolean(event.target.closest && event.target.closest(selector));
     const now = event.timeStamp;
@@ -1794,13 +1811,20 @@ window.DebloatWords = (() => {
       const box = node.getBoundingClientRect();
       return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom && getComputedStyle(node).visibility !== 'hidden';
     }) : null;
+    // A press on the words beside a box is passed on to the box, and is
+    // heard twice, in the same place at the same moment: it is one press.
+    const twin = byHand && now - pressed.at < 50 && x === pressed.x && y === pressed.y;
     // A hand that goes on pressing: this press is within a second of the
     // last, taken or not.
-    const run = byHand && now - pressed.at < 1000;
+    const run = byHand && !twin && now - pressed.at < 1000;
+    // What was there to be pressed at the first press of the run still
+    // stands, unless a list has been turned since: then it is what is
+    // there now.
+    const stands = (run || twin) && !pressed.turned;
     if (off) {
       event.stopPropagation();
       event.preventDefault();
-      pressed = { at: now, x, y, around: run ? pressed.around : around(x, y) };
+      pressed = { at: now, x, y, around: stands ? pressed.around : around(x, y), turned: false };
       wait(now + 1000);
       return;
     }
@@ -1810,7 +1834,7 @@ window.DebloatWords = (() => {
     // there before the panel came.
     const scrim = state.detail && event.target === mainNode && matchMedia('(max-width: 960px)').matches;
     const node = scrim ? mainNode : thing(event.target);
-    const near = byHand && node && !on('#side nav') && now - pressed.at < 1000 && Math.abs(x - pressed.x) < REACH && Math.abs(y - pressed.y) < REACH;
+    const near = byHand && node && !on('#side nav') && !pressed.turned && now - pressed.at < 1000 && Math.abs(x - pressed.x) < REACH && Math.abs(y - pressed.y) < REACH;
     const box = near ? node.getBoundingClientRect() : null;
     const what = !near ? '' : scrim ? 'the dimmed page' : called(node);
     const again = near && !pressed.around.some(was => was.what === what && Math.abs(was.left - box.left) < 4 && Math.abs(was.top - box.top) < 4);
@@ -1846,9 +1870,11 @@ window.DebloatWords = (() => {
       return;
     }
     if (byHand) {
-      if (run) wait(now + 1000);
-      pressed = { at: now, x, y, around: run ? pressed.around : around(x, y) };
-    }
+      // One of a run, or the first press since the screen changed: the
+      // buttons that change the phone start their second again.
+      if (run || now - swapped < 1000) wait(now + 1000);
+      pressed = { at: now, x, y, around: stands ? pressed.around : around(x, y), turned: false };
+    } else struck(now);
   };
   document.addEventListener('click', guard, true);
   // The middle button opens a link, and is not a click: it is a press, and
@@ -1856,12 +1882,15 @@ window.DebloatWords = (() => {
   document.addEventListener('auxclick', guard, true);
   // A list turned with the wheel between two presses has moved because it
   // was meant to: what is under the pointer then is what is looked at, and
-  // the third rule has nothing to say about it. Ticking down a list a line
-  // at a time is done just so. A wheel that turns nothing changes nothing.
+  // the third rule has nothing to say about the next press. Ticking down a
+  // list a line at a time is done just so. The presses are one hand going
+  // on all the same: a row, a notch of the wheel, the row again and then
+  // the panel's Remove used to be taken, because the notch was made the
+  // end of the run. A wheel that turns nothing changes nothing.
   let wheeled = 0;
   document.addEventListener('wheel', event => { wheeled = event.timeStamp; }, { passive: true, capture: true });
   document.addEventListener('scroll', event => {
-    if (event.timeStamp - wheeled < 250) pressed.at = 0;
+    if (event.timeStamp - wheeled < 250) pressed.turned = true;
   }, { passive: true, capture: true });
 
   const GONE = 'The helper behind this window has stopped. Open MAXAPACITY Debloat again.';
@@ -1875,6 +1904,9 @@ window.DebloatWords = (() => {
       });
       if (res.status === 401) renew();
       const data = await res.json().catch(() => ({}));
+      // The tool's words are for someone typing commands. Here, what is
+      // done again is pressed again.
+      if (typeof data.error === 'string') data.error = data.error.replace(/run the command again/g, 'try again');
       if (!res.ok) return { ok: false, error: data.error || 'The helper refused that request.' };
       return data;
     } catch (e) {
@@ -2045,7 +2077,58 @@ window.DebloatWords = (() => {
 
   // ---- Talking to the phone ------------------------------------------------
 
-  async function scan({ quiet = false } = {}) {
+  // This window is on one phone at a time, and everything in it is about
+  // that one. When it goes over to another (chosen in the sidebar, or
+  // taken up because the one it was on has gone) everything that was about
+  // the last one goes: what was ticked, what was typed to filter a list,
+  // the open panel, any question being asked, what was said at the foot of
+  // the sidebar with its Undo, and the scan itself. The page starts again
+  // at its top. Nothing of the last phone's is left to be pressed while
+  // the new one is being read: with two phones plugged in, a press on what
+  // was still showing used to be sent to the other one.
+  function goOver(serial) {
+    state.serial = serial;
+    state.scan = null;
+    state.status = 'loading';
+    state.waiting = '';
+    state.selected.clear();
+    state.filter = '';
+    state.detail = '';
+    state.needsRestart = false;
+    if (state.watch) state.watch.abort();
+    untoast();
+    hush();
+    settle();
+    document.querySelector('main').scrollTop = 0;
+  }
+
+  // Whatever is open over the page is closed, and a question that was being
+  // asked is left unanswered: it was about the phone that has been left,
+  // and whoever asked it does not carry on.
+  function hush() {
+    for (const id of ['dialog', 'palette']) {
+      const node = document.getElementById(id);
+      if (node.open) node.close();
+    }
+  }
+
+  // Only the last scan asked for is listened to. One still on its way when
+  // another is asked for (the other phone chosen while this one was being
+  // read, "Scan again" pressed twice) would put its answer on the page
+  // under the wrong phone's name. Whoever asked for the earlier one is
+  // answered when the later one is in.
+  // What it gives back is what there is to say about the phone having
+  // changed, or nothing: whoever has something of their own to say next
+  // says both.
+  let scans = 0;
+  let scanning = null;
+  function scan(options) {
+    scans += 1;
+    scanning = look(scans, options);
+    return scanning;
+  }
+
+  async function look(mine, { quiet = false } = {}) {
     if (!quiet) {
       state.status = 'loading';
       state.waiting = '';
@@ -2053,27 +2136,39 @@ window.DebloatWords = (() => {
     }
     clearTimeout(looking);
     const found = await api('/api/phones');
+    if (mine !== scans) return scanning;
     state.link = linkOf(found);
     state.phones = found.phones || [];
     // No phone to scan: say what is in the way, not what the scan would say.
-    if (state.link.kind !== 'ready') return fail(state.link.error || LINK_SAYS[state.link.kind]);
+    if (state.link.kind !== 'ready') {
+      fail(state.link.error || LINK_SAYS[state.link.kind]);
+      return '';
+    }
     const ready = state.phones.filter(p => p.state === 'device');
-    // The phone that was chosen has gone, and there is another: it is that
-    // one's turn, and that is said, so that what is pressed next is not
-    // meant for the one that left.
+    // The phone this window was on has gone, and there is another: it is
+    // that one's turn, and that is said, with both their names.
     let left = '';
     if (!ready.some(p => p.serial === state.serial)) {
-      left = ready.length ? state.serial : '';
-      state.serial = ready.length ? ready[0].serial : '';
+      left = state.serial;
       if (left) {
-        state.selected.clear();
-        state.detail = '';
-      }
+        goOver(ready[0].serial);
+        render();
+        // The wizard, if he is out and not in the middle of something,
+        // looks inside the new one himself, and says that it is another.
+        if (wiz.open && !wiz.busy && !wiz.looking) wizScan();
+        if (mine !== scans) return scanning;
+      } else state.serial = ready[0].serial;
     }
     loadStuck();
+    const notice = left ? `${left} is no longer connected. This window is now on ${state.serial}.` : '';
 
     const result = await api(`/api/scan${query()}`);
-    if (!result.ok) return fail(result.error);
+    if (mine !== scans) return scanning;
+    if (!result.ok) {
+      fail(result.error);
+      if (notice) toast(notice, { tone: 'warn' });
+      return notice;
+    }
     state.scan = result;
     state.status = 'ready';
     state.error = '';
@@ -2084,8 +2179,8 @@ window.DebloatWords = (() => {
     // its way was meant for what was there before.
     settle();
     render();
-    if (left) toast(`${left} is no longer connected. This window is now on ${state.serial}.`, { tone: 'warn' });
-    return undefined;
+    if (notice) toast(notice, { tone: 'warn' });
+    return notice;
   }
 
   // Apps the phone's maker has locked: asked to go, and Android refused every
@@ -2391,46 +2486,63 @@ window.DebloatWords = (() => {
   // asked for, and for an Undo the one the thing was done to. With two
   // phones plugged in, an Undo pressed after going over to the other one
   // used to put the app back on that other phone.
+  // If that phone is unplugged before it is done, and the window goes over
+  // to the other, what is said afterwards says so, in the same breath as
+  // what became of the thing asked for. Said by itself, "lost the
+  // connection, try again" was an invitation to do it to the other phone.
   async function act(action, packages, { undo, serial = state.serial } = {}) {
     const real = action === 'uninstall' || action === 'cleanup' ? 'remove' : action;
     const back = undo || (real === 'remove' ? packages.filter(pkg => !isApp(pkg)) : packages);
+    // What they are called, from the scan they were chosen in.
+    const names = new Map(packages.map(pkg => [pkg, nameOf(pkg)]));
     if (real !== 'restore') spell(packages);
     for (const pkg of packages) state.pending.add(pkg);
     state.selected.clear();
     render();
     const result = await api('/api/act', { method: 'POST', body: { action: real, packages, serial } });
-    for (const pkg of packages) state.pending.delete(pkg);
     log(action === 'uninstall' ? `Delete ${plural(packages.length, 'app', 'apps')} for good`
       : `${WORDS[action].verb} ${plural(packages.length, 'app', 'apps')}`, result.output || result.error);
     const how = Words.outcomes(result.output, packages);
-    if (real !== 'restore') noteOutcomes(how);
+    // What its maker has locked is remembered for the phone it was asked of.
+    if (real !== 'restore' && serial === state.serial) noteOutcomes(how);
     // What the phone said it did: an undo is for that, and only for that.
     const went = pkg => !how.has(pkg) || how.get(pkg).done;
-    const names = new Map(packages.map(pkg => [pkg, nameOf(pkg)]));
 
+    // The phone is being worked on until it has been read again: what is
+    // on the page until then is from before, and the box for choosing a
+    // phone stays switched off, so that the window is only ever on another
+    // phone here because this one has gone.
     await scan({ quiet: true });
+    for (const pkg of packages) state.pending.delete(pkg);
+    render();
+    // The phone it was done to has gone, and the window is on another.
+    const away = serial !== state.serial;
+    const moved = away ? ` ${serial} is no longer connected. This window is now on ${state.serial}.` : '';
     if (!result.ok) {
       if (magic) magic.act('shrug');
-      return toast(result.error, { tone: 'bad' });
+      return toast(away ? `${serial} is no longer connected, so that was not finished. This window is now on ${state.serial}, where nothing was changed.`
+        : result.error, { tone: 'bad' });
     }
     const lines = (result.output || '').split('\n');
     const done = lines.find(l => l.startsWith('Done:') || l.startsWith('Nothing was changed')) || 'Done.';
     const changed = done.startsWith('Done:') && packages.some(went);
-    if (changed && real !== 'restore') state.needsRestart = true;
+    if (changed && real !== 'restore' && !away) state.needsRestart = true;
     // Asked to go, and Android refused every way of doing it for every one
     // of them: the phone's maker has them locked.
     if (real !== 'restore' && packages.every(pkg => how.has(pkg) && how.get(pkg).said === 'FAILED')) {
       render();
-      return toast(`${packages.length === 1 ? `${names.get(packages[0])} is` : 'They are'} locked by the phone's maker. Nothing was changed.`, { tone: 'warn' });
+      return toast(`${packages.length === 1 ? `${names.get(packages[0])} is` : 'They are'} locked by the phone's maker. Nothing was changed.${moved}`, { tone: 'warn' });
     }
     // In this window's words: the tool says "restored" for what is called
     // putting back here.
     const said = done.replace(/^Done: /, '').replace(/\brestored\b/g, 'put back');
     render();
-    return toast(said.charAt(0).toUpperCase() + said.slice(1), {
-      tone: result.partial ? 'warn' : '',
-      // On the phone it was done to, whichever is being looked at by then.
-      undo: changed && real !== 'restore' && back.some(went)
+    return toast(`${said.charAt(0).toUpperCase()}${said.slice(1)}${moved && !/[.!?]$/.test(said) ? '.' : ''}${moved}`, {
+      tone: result.partial || away ? 'warn' : '',
+      // On the phone it was done to. There is none for a phone that has
+      // gone: what was removed from it can be put back from Already off
+      // when it is plugged in again.
+      undo: changed && real !== 'restore' && !away && back.some(went)
         ? () => act('restore', back.filter(went), { undo: [], serial }) : null,
     });
   }
@@ -2456,30 +2568,39 @@ window.DebloatWords = (() => {
     });
   }
 
+  // The phone being looked at when it is asked for is the one restarted,
+  // and the one waited for. With another plugged in as well, the window
+  // used to take that one up the moment the first went down, and say of it
+  // that it was back.
   async function restart() {
+    const serial = state.serial;
     const sure = await ask({
       title: 'Restart the phone?',
       text: 'It drops off USB for about a minute. This window scans again by itself once the phone is back.',
       yes: 'Restart',
     });
     if (!sure) return undefined;
-    const result = await api(`/api/restart${query()}`, { method: 'POST' });
+    const result = await api(`/api/restart${queryFor(serial)}`, { method: 'POST' });
     log('Restart the phone', result.output || result.error);
     if (!result.ok) return toast(result.error, { tone: 'bad' });
+    // Gone over to another phone meanwhile: this one is no longer its business.
+    if (state.serial !== serial) return undefined;
     state.needsRestart = false;
     state.status = 'loading';
     state.waiting = 'Waiting for the phone to come back';
     render();
-    await comeBack();
+    await comeBack(serial);
+    if (state.serial !== serial) return undefined;
     return scan();
   }
 
-  // Give the phone time to go down, then look for it until it answers again.
-  async function comeBack() {
+  // Give the phone time to go down, then look for it until it answers
+  // again: that phone, not another that is plugged in as well.
+  async function comeBack(serial) {
     await sleep(8000);
     for (let i = 0; i < 40; i++) {
       const found = await api('/api/phones');
-      if (found.ok !== false && (found.phones || []).some(p => p.state === 'device')) break;
+      if (found.ok !== false && (found.phones || []).some(p => p.state === 'device' && (!serial || p.serial === serial))) break;
       await sleep(4000);
     }
   }
@@ -2904,9 +3025,10 @@ window.DebloatWords = (() => {
         }, icon('refresh'))),
       ready.length > 1 ? el('div', { class: 'select' }, el('select', {
         'aria-label': 'Which phone',
-        // What was said at the foot of the sidebar, and its Undo, were
-        // about the phone being left.
-        onchange: e => { state.serial = e.target.value; state.selected.clear(); untoast(); scan(); },
+        // Not while this one is being worked on: what comes of that is
+        // said about the phone it was done to.
+        disabled: busy,
+        onchange: e => { goOver(e.target.value); scan(); },
       }, ready.map(p => el('option', { value: p.serial, selected: p.serial === state.serial }, p.serial))), icon('more')) : null);
 
     const showCounts = state.scan && state.status !== 'error';
@@ -3367,10 +3489,10 @@ window.DebloatWords = (() => {
       render();
       return toast(result.error, { tone: 'bad' });
     }
-    await scan({ quiet: true });
+    const moved = await scan({ quiet: true });
     const n = Number(state.scan && state.scan.meta.community) || 0;
-    return toast(on ? `The community list is in use: ${n} apps described. What it recommends removing is under With a catch.`
-      : 'The community list is no longer used.', { undo: on ? () => community(false) : null });
+    return toast(`${moved ? `${moved} ` : ''}${on ? `The community list is in use: ${n} apps described. What it recommends removing is under With a catch.`
+      : 'The community list is no longer used.'}`, { tone: moved ? 'warn' : '', undo: on ? () => community(false) : null });
   }
 
   function changesCard() {
@@ -3773,7 +3895,9 @@ window.DebloatWords = (() => {
   // exactly what the list asks for. The show is drawn from the answers: the
   // lightning falls only on what the phone says is gone.
   const STEPS = [['connect', 'Phone'], ['scan', 'Scan'], ['choose', 'Choose'], ['cast', 'Clean up'], ['done', 'Done']];
-  const wiz = { open: false, run: 0, step: '', busy: false, items: [], picked: new Set() };
+  // `serial` is the phone he last looked inside: what is on his screen is
+  // about that one, and what he does is done to that one.
+  const wiz = { open: false, run: 0, turn: 0, step: '', busy: false, looking: false, serial: '', items: [], picked: new Set() };
   const wizNode = document.getElementById('wiz');
   const wizBack = document.getElementById('wiz-back');
   const BEHIND = ['side', 'bulk', 'toast'];
@@ -3872,6 +3996,7 @@ window.DebloatWords = (() => {
     if (dialog.open) dialog.close();
     wiz.open = true;
     wiz.run += 1;
+    wiz.serial = state.serial;
     // Asked for the apps with a catch, he goes straight to those.
     wiz.deck = Boolean(options && options.deck === true);
     state.detail = '';
@@ -3954,6 +4079,11 @@ window.DebloatWords = (() => {
 
   async function wizScan() {
     const run = wiz.run;
+    // Asked to look again while he is looking, it is the later look that
+    // counts.
+    wiz.turn += 1;
+    const turn = wiz.turn;
+    wiz.looking = true;
     magic.tiles([]);
     magic.phone('scan');
     magic.shades(false);
@@ -3968,15 +4098,45 @@ window.DebloatWords = (() => {
     });
     // Long enough for the words to be read, however quick the phone is.
     await Promise.all([scan({ quiet: true }), sleep(still() ? 0 : 600)]);
-    if (run !== wiz.run) return undefined;
+    if (turn === wiz.turn) wiz.looking = false;
+    if (run !== wiz.run || turn !== wiz.turn) return undefined;
     if (state.status !== 'ready') return wizConnect();
-    wiz.items = cleanup();
-    wiz.picked = firstPicks(wiz.items);
+    // Not the phone he was on: he says so before anything else.
+    if (wiz.serial && wiz.serial !== state.serial) return wizMoved(wiz.serial);
+    wizTake();
     if (wiz.deck) {
       wiz.deck = false;
       return wizDeck();
     }
     return wizFound();
+  }
+
+  // What he knows from here on is about the phone the window is on.
+  function wizTake() {
+    wiz.serial = state.serial;
+    wiz.items = cleanup();
+    wiz.picked = firstPicks(wiz.items);
+  }
+
+  // The phone he was on has gone, and the window is on another. He says so
+  // on his own screen, where what is said at the foot of the sidebar cannot
+  // be seen, and goes no further until he is told to: what was pressed
+  // next used to be done to the other phone.
+  const wizOnward = () => el('button', { class: 'btn primary', onclick: wizFound }, 'Look at this phone', icon('next'));
+  function wizMoved(from, lead = '') {
+    wizTake();
+    wiz.deck = false;
+    magic.tiles([]);
+    magic.phone('idle');
+    magic.shades(false);
+    magic.act('think');
+    return wizShow({
+      step: 'connect',
+      line: 'This is a different phone.',
+      sub: `${lead}${from} is no longer connected. I am on ${state.serial} now, and have changed nothing on it.`,
+      // The way out is at the head of his screen, as on every other.
+      buttons: [wizOnward()],
+    });
   }
 
   // The apps with a catch, on his screen, one to a card. The one being
@@ -4145,6 +4305,9 @@ window.DebloatWords = (() => {
   // ticked ones from the cleanup, or the ones marked on the cards.
   async function wizCast(chosen = wiz.items.filter(row => wiz.picked.has(row.pkg)), all = wiz.items) {
     if (!chosen.length || wiz.busy) return undefined;
+    // Done to the phone he looked inside, and to no other.
+    const serial = wiz.serial;
+    if (serial !== state.serial) return wizScan();
     const packages = chosen.map(row => row.pkg);
     const going = new Set(packages);
     wiz.busy = true;
@@ -4171,15 +4334,17 @@ window.DebloatWords = (() => {
     });
     for (const pkg of packages) state.pending.add(pkg);
     const [result] = await Promise.all([
-      api('/api/act', { method: 'POST', body: { action: 'remove', packages, serial: state.serial } }),
+      api('/api/act', { method: 'POST', body: { action: 'remove', packages, serial } }),
       sleep(still() ? 0 : 600),
     ]);
     for (const pkg of packages) state.pending.delete(pkg);
     log(`Clean up ${plural(packages.length, 'app', 'apps')}`, result.output || result.error);
     const how = Words.outcomes(result.output, packages);
-    noteOutcomes(how);
     const gone = packages.filter(pkg => how.has(pkg) && how.get(pkg).done);
-    if (gone.length) state.needsRestart = true;
+    if (serial === state.serial) {
+      noteOutcomes(how);
+      if (gone.length) state.needsRestart = true;
+    }
     const tell = pkg => { if (pills.has(pkg)) pills.get(pkg).replaceWith(outcomeChip(how, pkg)); };
     // The phone has answered. Now the lightning, and only for what went.
     await magic.zapTiles(gone, gone.length > 12 ? 90 : 170, tell);
@@ -4192,15 +4357,30 @@ window.DebloatWords = (() => {
     bar.classList.add('done');
     await scan({ quiet: true });
     wiz.busy = false;
-    return wizDone(result, chosen, how, cell, names, all);
+    return wizDone(result, chosen, how, cell, names, all, serial);
   }
 
-  function wizDone(result, chosen, how, cell, names, all) {
+  function wizDone(result, chosen, how, cell, names, all, serial) {
     const done = row => how.has(row.pkg) && how.get(row.pkg).done;
     const word = row => (how.has(row.pkg) ? how.get(row.pkg).said : '');
     const count = said => chosen.filter(row => word(row) === said).length;
     const gone = chosen.filter(done);
+    // What did not go, and why: its maker has it locked, the phone was
+    // never asked about it, or there was nothing of it to remove. Only the
+    // first is called locked: a phone unplugged half-way used to have the
+    // rest put down to its maker.
     const stuck = chosen.filter(row => !done(row));
+    const locked = stuck.filter(row => word(row) === 'FAILED');
+    const missed = stuck.filter(row => !how.has(row.pkg));
+    const passed = stuck.filter(row => how.has(row.pkg) && word(row) !== 'FAILED');
+    // The phone it was done to has gone, and the window is on another; or
+    // it has gone and there is none. Nothing is offered then that would be
+    // done to the wrong phone, or to no phone.
+    const away = serial !== state.serial;
+    const ready = state.status === 'ready';
+    const here = ready && !away;
+    if (away && ready) wizTake();
+    const elsewhere = `I am on ${state.serial} now, and have changed nothing on it.`;
     const removed = count('removed');
     const deleted = count('uninstalled');
     const off = count('switched off');
@@ -4209,32 +4389,46 @@ window.DebloatWords = (() => {
     const undo = gone.filter(row => !row.app).map(row => row.pkg);
     // What was found and not chosen: it is still on the phone.
     const kept = all.length - chosen.length;
-    const left = state.status === 'ready' ? cleanup().length : 0;
+    const left = here ? cleanup().length : 0;
     // What went wrong first, then what only half worked, then the rest.
     const rank = row => (!done(row) ? 0 : /^(removed|uninstalled)$/.test(word(row)) ? 2 : 1);
     const told = el('div', {}, chosen.slice().sort((a, b) => rank(a) - rank(b))
       .map(row => el('div', { class: 'row told' }, cell(row), outcomeChip(how, row.pkg))));
-    const asks = state.status === 'ready' ? catches().length : 0;
+    const asks = here ? catches().length : 0;
     const report = `MAXAPACITY Debloat ${VERSION}\n${result.output || ''}`.trim();
     const noteLine = (tone, iconName, text) => el('li', { class: tone }, icon(iconName), el('span', {}, text));
     const finish = el('button', { class: 'btn primary', onclick: closeWizard }, icon('check'), 'Done');
+    // The way on: to the phone the window is on now, to this one again, or
+    // to finding it again.
+    const onward = away && ready ? el('button', { class: 'btn', onclick: wizFound }, 'Look at this phone', icon('next'))
+      : el('button', { class: 'btn', onclick: wizScan }, icon('refresh'), here ? 'Scan again' : 'Look again');
 
     if (!gone.length) {
+      const shut = locked.length === chosen.length;
+      if (away) magic.tiles([]);
       magic.act('idle');
       magic.act('shrug');
       return wizShow({
         step: 'done',
-        line: result.ok ? 'They could not be removed.' : 'That did not work.',
-        sub: result.ok ? 'The phone\'s maker has locked what is listed below. Nothing about it was changed, and I will not offer it again.' : result.error,
+        line: !result.ok ? 'That did not work.' : shut ? 'They could not be removed.' : 'Nothing was changed.',
+        sub: away ? `${serial} is no longer connected, and nothing on it was changed. ${elsewhere}`
+          : !result.ok ? result.error
+            : shut ? 'The phone\'s maker has locked what is listed below. Nothing about it was changed, and I will not offer it again.'
+              : 'What the phone said about each one is below.',
         body: result.ok ? told : null,
-        buttons: [el('button', { class: 'btn', onclick: wizScan }, icon('refresh'), 'Scan again'), finish],
+        buttons: [onward, finish],
       });
     }
-    magic.phone(left ? 'idle' : 'clean', ...junkOf(left ? cleanup() : []));
-    magic.shades(true);
-    magic.act('cool');
-    magic.act('cheer');
-    magic.celebrate();
+    // Cut short, he does not cheer.
+    const whole = here && !missed.length;
+    if (away) magic.tiles([]);
+    magic.phone(away ? 'idle' : !here ? 'none' : left ? 'idle' : 'clean', ...junkOf(left ? cleanup() : []));
+    magic.shades(whole);
+    magic.act(whole ? 'cool' : 'idle');
+    if (whole) {
+      magic.act('cheer');
+      magic.celebrate();
+    }
     const them = n => (n === 1 ? 'it' : 'them');
     const they = n => (n === 1 ? 'it is' : 'they are');
     // The headline counts what is out of the way, and says "all" only when
@@ -4247,24 +4441,33 @@ window.DebloatWords = (() => {
         : gone.length === 1 ? (kept ? '1 is out of the way.' : 'It is out of the way.')
           : `${kept ? '' : 'All '}${gone.length} are out of the way.`,
       notes: el('ul', { class: 'wiz-notes' },
+        // Cut short: that, and where the window is now, come before what
+        // was done.
+        missed.length ? noteLine('bad', 'alert', `I did not get to ${listOf(missed.map(row => names.get(row.pkg)))}. ${away ? `${serial} was unplugged first.`
+          : result.ok ? `The phone gave no answer about ${them(missed.length)}.` : result.error}`) : null,
+        away ? noteLine('warn', 'alert', `${serial} is no longer connected. ${elsewhere}`) : null,
         removed ? noteLine('ok', 'check', `${removed} removed. ${removed === 1 ? 'It' : 'They'} can be put back.`) : null,
         deleted ? noteLine('ok', 'check', `${deleted} deleted for good, as you asked. ${deleted === 1 ? 'That one' : 'Those'} cannot be put back.`) : null,
         off ? noteLine('warn', 'alert', `Android would not remove ${off}, so ${they(off)} switched off instead. That stops ${them(off)} just the same, and ${off === 1 ? 'it' : 'they'} can be put back too.`) : null,
         muted ? noteLine('warn', 'alert', `Android would not remove or switch off ${muted}, so ${they(muted)} silenced instead: still on the phone, but no longer able to notify you or to run unseen.`) : null,
-        stuck.length ? noteLine('bad', 'lock', `${listOf(stuck.map(row => names.get(row.pkg)))} ${stuck.length === 1 ? 'is' : 'are'} locked by the phone's maker and ${stuck.length === 1 ? 'has' : 'have'} to stay. Nothing about ${them(stuck.length)} was changed, and I will not offer ${them(stuck.length)} again.`) : null,
+        locked.length ? noteLine('bad', 'lock', `${listOf(locked.map(row => names.get(row.pkg)))} ${locked.length === 1 ? 'is' : 'are'} locked by the phone's maker and ${locked.length === 1 ? 'has' : 'have'} to stay. Nothing about ${them(locked.length)} was changed, and I will not offer ${them(locked.length)} again.`) : null,
+        passed.length ? noteLine('', 'alert', `${listOf(passed.map(row => names.get(row.pkg)))} ${passed.length === 1 ? 'was' : 'were'} skipped: there was nothing of ${them(passed.length)} left to remove.`) : null,
         kept ? noteLine('', 'shield', `${kept} left alone, as you chose: still on the phone.`) : null,
-        noteLine('', 'power', 'Restart the phone when you are done, so its lock and home screens catch up.'),
+        here ? noteLine('', 'power', 'Restart the phone when you are done, so its lock and home screens catch up.') : null,
         // The restart is asked about before it happens, like everywhere
         // else, and it is not beside Done: it is under the line about it.
         el('li', {}, el('span', {}), el('div', { class: 'pair' },
-          el('button', { class: 'btn small', onclick: wizRestart }, icon('power', 16), 'Restart phone'),
+          here ? el('button', { class: 'btn small', onclick: wizRestart }, icon('power', 16), 'Restart phone') : null,
           el('button', { class: 'btn small', onclick: event => copy(report, event.currentTarget) }, icon('copy', 16), 'Copy what was done')))),
       body: told,
       // Finished is finished: Done is the way out. The way back is at the
-      // other end of the row, and says what it would put back.
+      // other end of the row, and says what it would put back. With the
+      // phone gone there is no putting back: the way on is to find it, or
+      // to look at the one that is there instead.
       buttons: [
-        undo.length ? el('button', { class: 'btn lead', onclick: () => wizUndo(undo) }, icon('undo'), `Put ${undo.length === 1 ? 'it' : undo.length} back`) : null,
+        undo.length && here ? el('button', { class: 'btn lead', onclick: () => wizUndo(undo) }, icon('undo'), `Put ${undo.length === 1 ? 'it' : undo.length} back`) : null,
         asks ? el('button', { class: 'btn', onclick: wizDeck }, icon('layers'), `Look at ${asks} with a catch`) : null,
+        here ? null : onward,
         finish,
       ],
     });
@@ -4274,6 +4477,8 @@ window.DebloatWords = (() => {
   // was putting apps on the phone.
   async function wizUndo(packages) {
     if (wiz.busy) return undefined;
+    const serial = wiz.serial;
+    if (serial !== state.serial) return wizScan();
     const n = packages.length;
     const pushers = packages.filter(pkg => (state.scan.installers || []).some(item => item.pkg === pkg)).length;
     const sure = await ask({
@@ -4295,13 +4500,33 @@ window.DebloatWords = (() => {
       sub: `Putting ${plural(packages.length, 'app', 'apps')} back on the phone.`,
       body: el('div', {}, el('div', { class: 'working', role: 'progressbar', 'aria-label': 'Waiting for the phone' }, el('i'))),
     });
-    const result = await api('/api/act', { method: 'POST', body: { action: 'restore', packages, serial: state.serial } });
+    const result = await api('/api/act', { method: 'POST', body: { action: 'restore', packages, serial } });
     log(`Put back ${plural(packages.length, 'app', 'apps')}`, result.output || result.error);
     await scan({ quiet: true });
     wiz.busy = false;
-    if (state.status !== 'ready') return wizConnect();
-    wiz.items = cleanup();
-    wiz.picked = firstPicks(wiz.items);
+    const away = serial !== state.serial;
+    const ready = state.status === 'ready';
+    // Said, not passed over: he used to go on to what he had found as if
+    // they were back.
+    if (!result.ok) {
+      if (away && ready) wizTake();
+      if (away) magic.tiles([]);
+      magic.act('idle');
+      magic.act('shrug');
+      return wizShow({
+        step: 'done',
+        line: 'That did not work.',
+        sub: away ? `${serial} is no longer connected, so that was not finished. I am on ${state.serial} now, and have changed nothing on it.` : result.error,
+        buttons: [
+          away && ready ? el('button', { class: 'btn', onclick: wizFound }, 'Look at this phone', icon('next'))
+            : el('button', { class: 'btn', onclick: wizScan }, icon('refresh'), ready ? 'Scan again' : 'Look again'),
+          el('button', { class: 'btn primary', onclick: closeWizard }, icon('check'), 'Done'),
+        ],
+      });
+    }
+    if (!ready) return wizConnect();
+    if (away) return wizMoved(serial);
+    wizTake();
     return wizFound();
   }
 
@@ -4309,6 +4534,8 @@ window.DebloatWords = (() => {
   // a minute, and that should never come of one stray press.
   async function wizRestart() {
     if (wiz.busy) return undefined;
+    const serial = wiz.serial;
+    if (serial !== state.serial) return wizScan();
     const sure = await ask({
       title: 'Restart the phone?',
       text: 'It drops off USB for about a minute. The wizard waits, and says when it is back.',
@@ -4325,7 +4552,7 @@ window.DebloatWords = (() => {
       sub: 'It drops off USB for about a minute. I will know when it is back.',
       body: el('div', {}, el('div', { class: 'working', role: 'progressbar', 'aria-label': 'Waiting for the phone' }, el('i'))),
     });
-    const result = await api(`/api/restart${query()}`, { method: 'POST' });
+    const result = await api(`/api/restart${queryFor(serial)}`, { method: 'POST' });
     log('Restart the phone', result.output || result.error);
     if (!result.ok) {
       wiz.busy = false;
@@ -4338,11 +4565,15 @@ window.DebloatWords = (() => {
         buttons: [el('button', { class: 'btn primary', onclick: closeWizard }, 'Close')],
       });
     }
-    state.needsRestart = false;
-    await comeBack();
+    if (serial === state.serial) state.needsRestart = false;
+    // That phone is the one waited for, not another that is plugged in as
+    // well: he used to say of that one that it was back.
+    await comeBack(serial);
     await scan({ quiet: true });
     wiz.busy = false;
     if (state.status !== 'ready') return wizConnect();
+    if (serial !== state.serial) return wizMoved(serial, 'It has not come back. ');
+    wizTake();
     const left = cleanup().length;
     const asks = catches().length;
     magic.phone(left ? 'idle' : 'clean', ...junkOf(cleanup()));
@@ -4848,7 +5079,12 @@ window.DebloatWords = (() => {
         if (event.timeStamp < armed) {
           wait(event.timeStamp + 1000);
           nope(foot.querySelector(key === 'k' ? '.answer.keep' : '.answer:not(.keep)'));
-        } else answer(key === 'k' ? 'keep' : 'remove');
+        } else {
+          // A press like any other: one by hand that follows it within a
+          // second is the hand going on.
+          struck(event.timeStamp);
+          answer(key === 'k' ? 'keep' : 'remove');
+        }
       } else if (key === 'backspace') back();
       else return;
       event.preventDefault();
