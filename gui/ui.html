@@ -366,7 +366,11 @@
      a second after the screen changes (see `settle` in the script), nor in
      the first second of its being where it is (see `watch`), and is dimmed
      until it will. */
-  body.settling .commits, .commits.fresh { opacity: var(--wait); cursor: default; }
+  body.settling .commits, .commits.fresh, body.turning .commits.turns { opacity: var(--wait); cursor: default; }
+  /* While a list is being turned, by the wheel, a key, a finger or its bar,
+     what stands in a list takes no press (see `behind`), and says so at
+     once: a wheel still sending had them refuse without being dimmed. */
+  body.turning .commits.turns { transition: none; }
   .btn.small { height: 36px; padding: 0 12px; border-radius: 8px; }
   .btn.big { height: 56px; padding: 0 24px; font-size: 20px; }
   a.btn { text-decoration: none; color: inherit; }
@@ -1979,9 +1983,22 @@ window.DebloatWords = (() => {
   // told of the click: on a button that changes the phone it then brings
   // the window, and no more.)
   let lies = { x: -1e6, y: -1e6, sx: NaN, sy: NaN, what: '' };
-  // When the button of the mouse last went down, and when the page heard of
-  // it: a press begins there, and is made on what the screen showed then.
-  let down = { made: 0, heard: 0 };
+  // When each button of the mouse last went down, and when the page heard
+  // of it: a press begins there, and is made on what the screen showed
+  // then. Each button for itself: with one held, another going down is not
+  // where the first one's press began. A finger's press begins where the
+  // finger came down, each finger for itself; what the browser says of a
+  // mouse for it comes only when it is lifted. And a press from the
+  // keyboard begins when its key goes down: the space bar presses a
+  // button when it is let go.
+  // (`held`: the presses that are still being made. No turn of a list is
+  // forgotten while one of them might have been made before it was
+  // caught up with.)
+  const downs = new Map();
+  const fingers = new Map();
+  let finger = null;
+  const held = new Map();
+  let key = null;
   const came = new Map();
   let shaken = 0;
   // When what lies under the pointer came to lie there is known for some
@@ -2112,7 +2129,15 @@ window.DebloatWords = (() => {
     veiled = false;
     out = 0;
     lies = { x: event.clientX, y: event.clientY, sx: event.screenX, sy: event.screenY, what: now < shaken ? null : under(event.clientX, event.clientY) };
-    if (event.type === 'pointerdown') down = { made: event.timeStamp, heard: now };
+    if (event.type === 'pointerdown') {
+      const made = { made: event.timeStamp, heard: now };
+      if (event.pointerType === 'touch') {
+        if (fingers.size > 16) fingers.delete(fingers.keys().next().value);
+        fingers.set(event.pointerId, made);
+        finger = made;
+        held.set(`finger ${event.pointerId}`, event.timeStamp);
+      } else downs.set(event.button, made);
+    }
     // (A finger or a pen is not a pointer at rest: it is where it is put.)
     if (first && event.pointerType === 'mouse' && lies.what) {
       came.set(lies.what, when);
@@ -2124,6 +2149,32 @@ window.DebloatWords = (() => {
   // its way anywhere: taken for that, a press at a place the pointer was
   // never heard to go to passed for a hand that had gone there.)
   for (const kind of ['pointermove', 'pointerdown']) document.addEventListener(kind, pointed, { passive: true, capture: true });
+  // Whether a list being turned can move this button on the screen at all.
+  // What is fixed in the window, the bar for a selection, the foot of a
+  // panel, of a question or of the wizard's card, stands in nothing that
+  // turns: a list turned beside it, or a wheel still coasting, is no reason
+  // for it to refuse, and it did, without being dimmed. Anything else is
+  // taken to go with a list; and with the page pinched larger all of it can
+  // be slid about.
+  const turnable = node => {
+    if (window.visualViewport && window.visualViewport.scale > 1.001) return true;
+    let fixed = false;
+    for (let at = node; at && at.nodeType === 1; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (fixed) {
+        // What is fixed stays with the window unless a box around it is
+        // one that holds what is fixed in it, and then goes where that goes.
+        if (style.transform === 'none' && style.perspective === 'none' && style.filter === 'none'
+          && (!style.backdropFilter || style.backdropFilter === 'none')
+          && !/paint|layout|strict|content/.test(style.contain)
+          && !/transform|perspective|filter/.test(style.willChange)) continue;
+        fixed = false;
+      }
+      if (/auto|scroll|overlay/.test(`${style.overflowX} ${style.overflowY}`)) return true;
+      if (style.position === 'fixed') fixed = true;
+    }
+    return !fixed;
+  };
   const watch = () => {
     const now = performance.now();
     glance(now);
@@ -2146,15 +2197,19 @@ window.DebloatWords = (() => {
       }
       next.push(seen);
       node.classList.toggle('fresh', now - seen.since < 1000 || arrived(seen.what, now));
+      node.classList.toggle('turns', turnable(node));
     }
     there = next;
   };
-  // Has this one been as it is, where it is, for a second? And, for a
-  // press by hand at `point`: has the part of it under the press?
+  // Had this one been as it is, where it is, for a second when the press
+  // was made (`now`: for a press by hand, when it began)? And, for a press
+  // by hand at `point`: had the part of it under the press? One that has
+  // come there, or changed how far it reaches, since the press began was
+  // not what was pressed.
   const steady = (node, now, point = null) => {
     const span = spanOf(node, node.getBoundingClientRect());
     const seen = placed(node, span);
-    if (!seen || now - seen.since < 1000) return false;
+    if (!seen || now - seen.since < 1000 || seen.grew > now) return false;
     if (!point) return true;
     // Changed since it was last looked at, or within the last second.
     const held = differs(seen.span, span) ? heldOf(seen, span, now) : now - seen.grew < 1000 ? seen.held : null;
@@ -2214,10 +2269,19 @@ window.DebloatWords = (() => {
   // part of a second.
   // (The link out to the web would be followed by the browser itself: it
   // is kept from that, and opened here.)
+  // (A box that is ticked is looked at again in the same way, where the
+  // page was busy when it was pressed: the tick is kept from the browser,
+  // and made here. What is under the spot is then the box or the words it
+  // stands in, and how far those reach is what must not have changed.)
   const lookAgain = (event, node, spot, began, late) => {
-    const mine = { event, node, what: mark(node), span: spanOf(node, node.getBoundingClientRect()), swapped, upsets, acts: [], over: false };
+    const box = node.tagName === 'INPUT';
+    const shown = box ? node.closest('label') || node : node;
+    const mine = { event, node, what: mark(node), span: spanOf(shown, shown.getBoundingClientRect()), swapped, upsets, acts: [], over: false };
     kept = mine;
-    if (node.tagName === 'A' && node.href) {
+    if (box) {
+      event.preventDefault();
+      mine.acts.push(() => node.click());
+    } else if (node.tagName === 'A' && node.href) {
       event.preventDefault();
       mine.acts.push(() => window.open(node.href, node.target || '_blank', 'noopener,noreferrer'));
     }
@@ -2225,10 +2289,12 @@ window.DebloatWords = (() => {
       if (mine.over) return;
       mine.over = true;
       if (kept === mine) kept = null;
-      // (Stopped on its way by someone else, it would have done nothing.)
-      if (taken && !event.cancelBubble) for (const act of mine.acts) act();
+      // (Stopped on its way by someone else, it would have done nothing.
+      // The words a box stands in stop every press on them from going on
+      // to the row: that is not the press having been stopped.)
+      if (taken && (box || !event.cancelBubble)) for (const act of mine.acts) act();
       else if (!taken) {
-        nope(node);
+        nope(shown);
         wait(performance.now() + 1000);
       }
       // (For whoever is watching from outside: what became of the press.)
@@ -2244,15 +2310,19 @@ window.DebloatWords = (() => {
       const now = performance.now();
       glance(now);
       const hit = document.elementFromPoint(spot[0], spot[1]);
-      const there = hit && hit.closest ? hit.closest('.commits') : null;
+      const there = !hit || !hit.closest ? null : box ? thing(hit) : hit.closest('.commits');
       // (Not whether the pointer's place is known now, but whether it has
       // been found unknown at any time since the press: what the browser
       // says of the pointer on its own account, once the page has caught
       // up, both shows that the page had slid and settles where the pointer
       // is, and it comes before this look.)
+      // (And what was asked when the press was heard is asked again, of
+      // the moment it began, now that the page knows more: whether the
+      // button had stood for its second, had come, or has changed since.)
       end(there === node && !node.disabled && mark(node) === mine.what
-        && !differs(spanOf(node, node.getBoundingClientRect()), mine.span)
-        && swapped === mine.swapped && upsets === mine.upsets && !arrived(mine.what, now)
+        && !differs(spanOf(shown, shown.getBoundingClientRect()), mine.span)
+        && swapped === mine.swapped && upsets === mine.upsets
+        && (box || (!arrived(mine.what, began) && steady(node, began, spot)))
         && !behind(began, node));
     }, late ? 150 : 0)));
     // A page that is not being drawn is not being looked at. (Five seconds:
@@ -2277,6 +2347,25 @@ window.DebloatWords = (() => {
     // From the keyboard a press has no place: where the keyboard is put on
     // each screen is what keeps a second Return from doing harm there.
     const byHand = event.detail > 0;
+    // When this press began: when its own button of the mouse went down,
+    // or the finger came down. Every question about time below is asked
+    // of that moment, because that is when the press was made, on what
+    // the screen showed then; when it was let go says nothing. Asked of
+    // the letting go, a button that had just come under the pointer was
+    // pressed at once, held past its second and taken. (However long it
+    // is held: ten seconds were once the most a press was thought to
+    // last.) A press by hand that was never heard to begin is no press.
+    // And whether the page heard of any of it late: then the page was
+    // busy while it was being made.
+    // (A browser that does not say which finger: the last one to come down.)
+    const own = !byHand ? null : (event.pointerType === 'touch' ? fingers.get(event.pointerId) || finger : downs.get(event.button)) || null;
+    const mine = Boolean(own) && own.made <= now;
+    const began = mine ? own.made : now;
+    const late = performance.now() - now > 40 || (mine && own.heard - own.made > 40);
+    // (From the keyboard: the key that made this press, if it is one that
+    // has only just been let go or gone down on the very thing pressed.)
+    const fromKey = !byHand && key && key.node === event.target && key.made <= now && now - Math.max(key.made, key.up) < 50;
+    const at = byHand ? began : fromKey ? key.made : now;
     // A button that is switched off lets a press through to what is behind
     // it (see `button:disabled` in the styles): it is found again here by
     // where it is.
@@ -2289,7 +2378,7 @@ window.DebloatWords = (() => {
     const twin = byHand && now - pressed.at < 50 && x === pressed.x && y === pressed.y;
     // A hand that goes on pressing: this press is within a second of the
     // last, taken or not.
-    const run = byHand && !twin && now - pressed.at < 1000;
+    const run = byHand && !twin && at - pressed.at < 1000;
     // What was there to be pressed at the first press of the run still
     // stands, unless a list has been turned since: then it is what is
     // there now.
@@ -2307,7 +2396,7 @@ window.DebloatWords = (() => {
     // there before the panel came.
     const scrim = state.detail && event.target === mainNode && matchMedia('(max-width: 960px)').matches;
     const node = scrim ? mainNode : thing(event.target);
-    const near = byHand && node && !on('#side nav') && !pressed.turned && now - pressed.at < 1000 && Math.abs(x - pressed.x) < REACH && Math.abs(y - pressed.y) < REACH;
+    const near = byHand && node && !on('#side nav') && !pressed.turned && at - pressed.at < 1000 && Math.abs(x - pressed.x) < REACH && Math.abs(y - pressed.y) < REACH;
     const box = near ? node.getBoundingClientRect() : null;
     const what = !near ? '' : scrim ? 'the dimmed page' : called(node);
     const again = near && !pressed.around.some(was => was.what === what && Math.abs(was.left - box.left) < 4 && Math.abs(was.top - box.top) < 4);
@@ -2316,7 +2405,7 @@ window.DebloatWords = (() => {
     // are remembered like any press: one press too many must not land on
     // what the strip was lying over.
     // The list of pages, in the second after it has moved by itself.
-    const unsettled = on('#side nav') && now - shifted < 1000;
+    const unsettled = on('#side nav') && at - shifted < 1000;
     const stayed = () => {
       const item = event.target.closest('.nav-item');
       const label = item && item.querySelector('span:nth-child(2)');
@@ -2328,14 +2417,18 @@ window.DebloatWords = (() => {
     // place when that is in the pixel the press is told in, and one pixel
     // from there; else that pixel, and two.
     const spot = !byHand ? null : Math.floor(lies.x) === x && Math.floor(lies.y) === y ? [lies.x, lies.y, 1] : [Math.floor(x), Math.floor(y), 2];
-    // When this press began, and whether the page heard of any of it late:
-    // then the page was busy while it was being made.
-    const mine = byHand && down.made <= now && now - down.made < 10000;
-    const began = mine ? down.made : now;
-    const late = performance.now() - now > 40 || (mine && down.heard - down.made > 40);
-    const refused = !on('.below, .nav-cue') && (now - swapped < 600 || again
+    // A box that is ticked by hand. What is ticked is what the bar's
+    // button, and the wizard's, will remove, and they stand in nothing
+    // that turns and wait for no wheel: so a tick made before the page had
+    // caught up with a turn is a tick on a line the screen was not
+    // showing there, and is not made. With the page busy, a notch of the
+    // wheel, a tick and the bar's button removed an app that was never
+    // seen ticked.
+    const tick = byHand && !button && node && node.matches && node.matches('input[type="checkbox"], input[type="radio"]') ? node : null;
+    const refused = !on('.below, .nav-cue') && (at - swapped < 600 || again
       || (unsettled && !stayed())
-      || (button && (now < armed || (byHand && (arrived(mark(button), now) || behind(began, button))) || !steady(button, now, spot))));
+      || (tick && (!mine || behind(began, tick)))
+      || (button && (at < armed || (byHand && (!mine || arrived(mark(button), at) || behind(began, button))) || !steady(button, at, spot))));
     if (refused) {
       event.stopPropagation();
       event.preventDefault();
@@ -2356,7 +2449,7 @@ window.DebloatWords = (() => {
     if (byHand) {
       // One of a run, or the first press since the screen changed: the
       // buttons that change the phone start their second again.
-      if (run || now - swapped < 1000) wait(now + 1000);
+      if (run || at - swapped < 1000) wait(now + 1000);
       pressed = { at: now, x, y, around: stands ? pressed.around : around(x, y), turned: false };
     } else struck(now);
     // A button that changes the phone, or goes out to the web, has taken
@@ -2367,6 +2460,13 @@ window.DebloatWords = (() => {
     // (The middle button does something on the link out to the web and on
     // nothing else: there is nothing of it to keep back anywhere else.)
     if (button && byHand && (event.type === 'click' || (button.tagName === 'A' && button.href))) lookAgain(event, button, spot, began, late);
+    // And a box ticked while the page was busy: a list may still have been
+    // on its way on the screen when the page had already caught up with
+    // the turn that set it going, or the page may not have heard of the
+    // turn yet, and the line under the pointer was then another one. The
+    // tick is kept back and looked at again as a button is. (Only then: a
+    // page that is not busy ticks at once, as it always did.)
+    else if (tick && late && event.type === 'click') lookAgain(event, tick, spot, began, late);
   };
   document.addEventListener('click', guard, true);
   // The middle button opens a link, and is not a click: it is a press, and
@@ -2396,12 +2496,20 @@ window.DebloatWords = (() => {
   // once between two busy moments had caught up with nothing.)
   let wheeled = 0;
   let turns = [];
-  const caughtUp = turn => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { turn.caught = performance.now(); }, 0)));
+  // (While any turn is still to be caught up with, what waits for it is
+  // dimmed: see `turning` in the styles.)
+  const caught = (turn, when) => {
+    turn.caught = when;
+    if (!turns.some(open => !open.caught)) document.body.classList.remove('turning');
+  };
+  const caughtUp = turn => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => caught(turn, performance.now()), 0)));
   // (all: a turn of the whole window, and not only of the lists in it.)
   const turned = (made, all) => {
     const now = performance.now();
     const turn = { made, caught: 0, all: Boolean(all) };
-    turns = turns.filter(old => !old.caught || now - old.caught < 12000).concat(turn);
+    const keep = Math.min(now - 12000, ...held.values());
+    turns = turns.filter(old => !old.caught || old.caught > keep).concat(turn);
+    document.body.classList.add('turning');
     return turn;
   };
   document.addEventListener('wheel', event => {
@@ -2416,17 +2524,26 @@ window.DebloatWords = (() => {
   // after the press takes the list back to where the page last saw it.
   // (Not where the key does something else: the space bar on a button or
   // a box presses it, and in a field it is a letter, as the arrows there
-  // are the way along the words.)
+  // are the way along the words. Home and End are counted there too: on a
+  // Mac they leave the words alone and turn the list the field is in. And
+  // not a key the page has dealt with itself, as in Find anything, where
+  // the arrows go from line to line: the page says so when the key has
+  // been through it, and the turn is then no turn.)
   const TURNS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
   const WRITES = 'textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"])';
+  let keyed = null;
   document.addEventListener('keydown', event => {
     if (!TURNS.has(event.key)) return;
     const node = event.target;
     const is = selector => Boolean(node && node.matches && node.matches(selector));
     if (node && node.isContentEditable) return;
-    if (event.key === ' ' ? is('button, input, select, textarea, summary') : !event.key.startsWith('Page') && is(WRITES)) return;
-    caughtUp(turned(event.timeStamp));
+    if (event.key === ' ' ? is('button, input, select, textarea, summary') : event.key.startsWith('Arrow') && is(WRITES)) return;
+    keyed = { event, turn: turned(event.timeStamp) };
+    caughtUp(keyed.turn);
   }, { passive: true, capture: true });
+  addEventListener('keydown', event => {
+    if (keyed && keyed.event === event && event.defaultPrevented && !keyed.turn.caught) caught(keyed.turn, keyed.turn.made);
+  });
   // A finger that drags a list on a screen that takes one; two fingers
   // make the whole page larger.
   document.addEventListener('touchmove', event => {
@@ -2438,12 +2555,20 @@ window.DebloatWords = (() => {
   // go, and then until the page has caught up. A bar with room of its own
   // lies outside what the box holds; one drawn over it, as on a Mac, in its
   // last sixteen pixels.
+  // (Looked for when the mouse says a button went down: a press made with
+  // another button held has no pointerdown of its own, and the bar was
+  // dragged that way unseen. Held by the button that took it, until that
+  // one is let go.)
   let dragged = null;
   const letGo = () => {
-    if (dragged) caughtUp(dragged);
+    if (dragged) caughtUp(dragged.turn);
     dragged = null;
   };
-  document.addEventListener('pointerdown', event => {
+  document.addEventListener('mousedown', event => {
+    // When each button went down (see `downs`).
+    downs.set(event.button, { made: event.timeStamp, heard: performance.now() });
+    held.set(`button ${event.button}`, event.timeStamp);
+    if (dragged && dragged.button !== event.button) return;
     letGo();
     const node = event.target;
     if (!node || node.nodeType !== 1) return;
@@ -2460,41 +2585,29 @@ window.DebloatWords = (() => {
         || event.clientX >= left + node.clientWidth - (node.scrollHeight > node.clientHeight ? 16 : 0)
         || event.clientY >= top + node.clientHeight - (node.scrollWidth > node.clientWidth ? 16 : 0);
     }
-    if (onBar) dragged = turned(event.timeStamp);
+    if (onBar) dragged = { turn: turned(event.timeStamp), button: event.button };
   }, { passive: true, capture: true });
-  for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, letGo, { passive: true, capture: true });
+  addEventListener('mouseup', event => {
+    // (The click it makes comes straight after, before anything else.)
+    held.delete(`button ${event.button}`);
+    if (dragged && dragged.button === event.button) letGo();
+  }, { passive: true, capture: true });
+  for (const kind of ['pointerup', 'pointercancel']) {
+    addEventListener(kind, event => {
+      // (A finger's tap is told a moment after it is lifted: the turns of
+      // the last twelve seconds are kept whatever is held.)
+      held.delete(`finger ${event.pointerId}`);
+      letGo();
+    }, { passive: true, capture: true });
+  }
   addEventListener('blur', letGo);
-  // With another button of the mouse held, a press has no pointerdown of
-  // its own: it began when the mouse says its button went down.
-  document.addEventListener('mousedown', event => {
-    if (event.timeStamp > down.made) down = { made: event.timeStamp, heard: performance.now() };
+  // When the key that presses went down, on what, and when it was let go.
+  document.addEventListener('keydown', event => {
+    if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) key = { made: event.timeStamp, node: event.target, up: 0 };
   }, { passive: true, capture: true });
-  // Whether a list being turned can move this button on the screen at all.
-  // What is fixed in the window, the bar for a selection, the foot of a
-  // panel, of a question or of the wizard's card, stands in nothing that
-  // turns: a list turned beside it, or a wheel still coasting, is no reason
-  // for it to refuse, and it did, without being dimmed. Anything else is
-  // taken to go with a list; and with the page pinched larger all of it can
-  // be slid about.
-  const turnable = node => {
-    if (window.visualViewport && window.visualViewport.scale > 1.001) return true;
-    let fixed = false;
-    for (let at = node; at && at.nodeType === 1; at = at.parentElement) {
-      const style = getComputedStyle(at);
-      if (fixed) {
-        // What is fixed stays with the window unless a box around it is
-        // one that holds what is fixed in it, and then goes where that goes.
-        if (style.transform === 'none' && style.perspective === 'none' && style.filter === 'none'
-          && (!style.backdropFilter || style.backdropFilter === 'none')
-          && !/paint|layout|strict|content/.test(style.contain)
-          && !/transform|perspective|filter/.test(style.willChange)) continue;
-        fixed = false;
-      }
-      if (/auto|scroll|overlay/.test(`${style.overflowX} ${style.overflowY}`)) return true;
-      if (style.position === 'fixed') fixed = true;
-    }
-    return !fixed;
-  };
+  document.addEventListener('keyup', event => {
+    if (key && (event.key === ' ' || event.key === 'Enter')) key.up = event.timeStamp;
+  }, { passive: true, capture: true });
   const behind = (made, node) => {
     const open = turns.filter(turn => turn.made <= made && (!turn.caught || turn.caught > made));
     return open.length > 0 && (open.some(turn => turn.all) || turnable(node));

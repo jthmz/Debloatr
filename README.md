@@ -91,54 +91,61 @@ What you get:
   came with the phone can be undone, and a cleanup starts with those
   ticked. Deleting one that was added later cannot, so those are never
   ticked for you: you tick them, they are marked in red as deleted for
-  good, and they are asked about once more, by name, with keeping them as
-  the answer under the keyboard. The lime button is never the one that
-  deletes: a button that would is plain, with its words in red, and ends in
-  "…" because it asks first. Answer that you would rather keep them and they
-  are unticked again, so the lime button is back and only does what can be
-  undone. And a press cannot land on the wrong thing. For a moment after one
-  screen gives way to another, or the phone's answer moves what is on this
-  one, no press does anything. A button that changes the phone, or answers
-  a card, waits a second longer, dimmed until it is ready. Pressed too soon
-  it shakes its head and waits again: a hand that goes on pressing is never
-  let through, only one that has been still. Such a button also waits out
-  the first second of being where it is: one that has only just come up, or
-  that the wheel, a key or a change of page has just brought under the
-  pointer, is dimmed and takes nothing until it has stood still. A button
-  is known by what it would do and to which app, not by its words, so that
-  one beside it which reads the same is never taken for it. And the window
-  keeps an eye on the very spot the pointer is resting on: a button that
-  comes to be under it there, by whatever road, down to a single pixel at
-  its edge or its rounded corner, waits its second before a press by hand
-  will have it. The window coming to the pointer is one of those roads:
-  brought to the front from behind another, or its tab shown again, it
-  lies under a pointer that never moved, and the button that happens to be
-  there waits like any other that has just come. The same when the whole
-  page is moved under the pointer with no button moving in it: the window
+  good, and they are asked about once more, by name, with keeping them
+  as the answer under the keyboard. The lime button is never the one
+  that deletes: a button that would is plain, with its words in red, and
+  ends in "…" because it asks first. Answer that you would rather keep
+  them and they are unticked again, so the lime button is back and only
+  does what can be undone. And a press cannot land on the wrong thing.
+  For a moment after one screen gives way to another, or the phone's
+  answer moves what is on this one, no press does anything. A button
+  that changes the phone, or answers a card, waits a second longer,
+  dimmed until it is ready. Pressed too soon it shakes its head and
+  waits again: a hand that goes on pressing is never let through, only
+  one that has been still. Such a button also waits out the first second
+  of being where it is: one that has only just come up, or that the
+  wheel, a key or a change of page has just brought under the pointer,
+  is dimmed and takes nothing until it has stood still. What counts is
+  when a press began, not when it was let go: a button pressed as it
+  arrives and held until its second is over is not taken, by the mouse,
+  a finger or the space bar. A button is known by what it would do and
+  to which app, not by its words, so that one beside it which reads the
+  same is never taken for it. And the window keeps an eye on the very
+  spot the pointer is resting on: a button that comes to be under it
+  there, by whatever road, down to a single pixel at its edge or its
+  rounded corner, waits its second before a press by hand will have it.
+  The window coming to the pointer is one of those roads: brought to the
+  front from behind another, or its tab shown again, it lies under a
+  pointer that never moved, and the button that happens to be there
+  waits like any other that has just come. The same when the whole page
+  is moved under the pointer with no button moving in it: the window
   given another place or size, or the page pinched larger and pushed
   about. And when all of that says yes, the window still looks once more
   before it acts: what the press would do is kept back for the thirtieth
   part of a second, until the window has drawn itself again and has been
-  told everything the browser did meanwhile, and is done only if the same
-  button is still under that spot. A window that was busy for a moment can
-  be behind what the screen shows, and a press on a picture that was out
-  of date does nothing. Whatever turns a list is kept count of for that:
-  the wheel, the keys, the bar at the list's edge, a finger on a screen
-  that takes one, and the window's own "more below". From the moment one
-  of them is used until the window has drawn itself twice since, a button
-  that stands in a list takes no press. The buttons no list can move, on
-  the bar for what is ticked and at the foot of a panel, do not wait for
-  a wheel that is still turning. Whatever fetches the community list
-  from the web waits in the same way, the line for it in Find anything
-  included. The cards' keys wait too. And for a second after any press,
-  another one near it is taken only by what was already there: whatever
-  has just come under the pointer, or moved there, takes nothing. An
-  app's panel that goes over to another app has that app's buttons,
-  which wait their second like any others that have just come. A press
-  on a button that is switched off while the phone is busy counts as a
-  press too, and so does one from the keyboard. Turning a list with the
-  wheel between two presses does not make the second a fresh start.
-  Unsteady hands press twice.
+  told everything the browser did meanwhile, and is done only if the
+  same button is still under that spot. A window that was busy for a
+  moment can be behind what the screen shows, and a press on a picture
+  that was out of date does nothing. Whatever turns a list is kept count
+  of for that: the wheel, the keys, the bar at the list's edge, a finger
+  on a screen that takes one, and the window's own "more below". From
+  the moment one of them is used until the window has drawn itself twice
+  since, a button that stands in a list takes no press, and is dimmed to
+  say so. Nor is a box ticked then: what is ticked is what the bar's
+  button removes, and a tick on a line the screen was not showing would
+  be an app removed that was never seen ticked. The buttons no list can
+  move, on the bar for what is ticked and at the foot of a panel, do not
+  wait for a wheel that is still turning. Whatever fetches the community
+  list from the web waits in the same way, the line for it in Find
+  anything included. The cards' keys wait too. And for a second after
+  any press, another one near it is taken only by what was already
+  there: whatever has just come under the pointer, or moved there, takes
+  nothing. An app's panel that goes over to another app has that app's
+  buttons, which wait their second like any others that have just come.
+  A press on a button that is switched off while the phone is busy
+  counts as a press too, and so does one from the keyboard. Turning a
+  list with the wheel between two presses does not make the second a
+  fresh start. Unsteady hands press twice.
 - **One at a time**. The apps under With a catch each have one. Instead of
   a list to puzzle over, they come one to a card: what it is, the catch,
   and two big buttons, Keep or Remove, at the foot of the window: in sight
