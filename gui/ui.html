@@ -125,7 +125,10 @@
   }
 
   * { box-sizing: border-box; }
-  html, body { height: 100%; }
+  /* The window is the app: pulled past its end with two fingers it stays
+     where it is, and so does everything that is fixed in it. What can be
+     turned is the lists inside it. */
+  html, body { height: 100%; overscroll-behavior: none; }
   body {
     margin: 0;
     background: var(--bg);
@@ -2250,7 +2253,7 @@ window.DebloatWords = (() => {
       end(there === node && !node.disabled && mark(node) === mine.what
         && !differs(spanOf(node, node.getBoundingClientRect()), mine.span)
         && swapped === mine.swapped && upsets === mine.upsets && !arrived(mine.what, now)
-        && !behind(began));
+        && !behind(began, node));
     }, late ? 150 : 0)));
     // A page that is not being drawn is not being looked at. (Five seconds:
     // one that draws itself slowly is still being looked at.)
@@ -2332,7 +2335,7 @@ window.DebloatWords = (() => {
     const late = performance.now() - now > 40 || (mine && down.heard - down.made > 40);
     const refused = !on('.below, .nav-cue') && (now - swapped < 600 || again
       || (unsettled && !stayed())
-      || (button && (now < armed || (byHand && (arrived(mark(button), now) || behind(began))) || !steady(button, now, spot))));
+      || (button && (now < armed || (byHand && (arrived(mark(button), now) || behind(began, button))) || !steady(button, now, spot))));
     if (refused) {
       event.stopPropagation();
       event.preventDefault();
@@ -2387,15 +2390,115 @@ window.DebloatWords = (() => {
   // press made before the page had caught up with a wheel turned before it
   // is a press on a picture the page never saw. For a page that is not
   // busy that is the sixtieth part of a second after each notch.
+  // (At the second drawing after it, and one turn of the page's queue: the
+  // first drawing after a busy moment may have been asked for before the
+  // wheel was turned, and know nothing of it. A page that drew itself just
+  // once between two busy moments had caught up with nothing.)
   let wheeled = 0;
   let turns = [];
+  const caughtUp = turn => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { turn.caught = performance.now(); }, 0)));
+  // (all: a turn of the whole window, and not only of the lists in it.)
+  const turned = (made, all) => {
+    const now = performance.now();
+    const turn = { made, caught: 0, all: Boolean(all) };
+    turns = turns.filter(old => !old.caught || now - old.caught < 12000).concat(turn);
+    return turn;
+  };
   document.addEventListener('wheel', event => {
     wheeled = event.timeStamp;
-    const turn = { made: event.timeStamp, caught: 0 };
-    turns = turns.slice(-39).concat(turn);
-    requestAnimationFrame(() => { turn.caught = performance.now(); });
+    // With Ctrl or Command held, and with two fingers spread on a trackpad,
+    // the wheel makes the whole page larger or smaller.
+    caughtUp(turned(event.timeStamp, event.ctrlKey || event.metaKey));
   }, { passive: true, capture: true });
-  const behind = made => turns.some(turn => turn.made <= made && (!turn.caught || turn.caught > made));
+  // What else turns a list is told to the page as late, or not at all, and
+  // is kept as a turn of the wheel is. The keys that turn one: the browser
+  // goes on with it while the page is busy, and a notch of the wheel made
+  // after the press takes the list back to where the page last saw it.
+  // (Not where the key does something else: the space bar on a button or
+  // a box presses it, and in a field it is a letter, as the arrows there
+  // are the way along the words.)
+  const TURNS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+  const WRITES = 'textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"])';
+  document.addEventListener('keydown', event => {
+    if (!TURNS.has(event.key)) return;
+    const node = event.target;
+    const is = selector => Boolean(node && node.matches && node.matches(selector));
+    if (node && node.isContentEditable) return;
+    if (event.key === ' ' ? is('button, input, select, textarea, summary') : !event.key.startsWith('Page') && is(WRITES)) return;
+    caughtUp(turned(event.timeStamp));
+  }, { passive: true, capture: true });
+  // A finger that drags a list on a screen that takes one; two fingers
+  // make the whole page larger.
+  document.addEventListener('touchmove', event => {
+    caughtUp(turned(event.timeStamp, event.touches.length > 1));
+  }, { passive: true, capture: true });
+  // A list the page itself brings up or down at its ease: the same.
+  const drifting = behavior => { if (behavior === 'smooth') caughtUp(turned(performance.now())); };
+  // And the bar at the edge of a list, from the press on it until it is let
+  // go, and then until the page has caught up. A bar with room of its own
+  // lies outside what the box holds; one drawn over it, as on a Mac, in its
+  // last sixteen pixels.
+  let dragged = null;
+  const letGo = () => {
+    if (dragged) caughtUp(dragged);
+    dragged = null;
+  };
+  document.addEventListener('pointerdown', event => {
+    letGo();
+    const node = event.target;
+    if (!node || node.nodeType !== 1) return;
+    let onBar;
+    if (node === document.documentElement) {
+      onBar = event.clientX >= node.clientWidth || event.clientY >= node.clientHeight;
+    } else {
+      const style = getComputedStyle(node);
+      if (!/auto|scroll|overlay/.test(`${style.overflowX} ${style.overflowY}`)) return;
+      const box = node.getBoundingClientRect();
+      const left = box.left + node.clientLeft;
+      const top = box.top + node.clientTop;
+      onBar = event.clientX < left || event.clientY < top
+        || event.clientX >= left + node.clientWidth - (node.scrollHeight > node.clientHeight ? 16 : 0)
+        || event.clientY >= top + node.clientHeight - (node.scrollWidth > node.clientWidth ? 16 : 0);
+    }
+    if (onBar) dragged = turned(event.timeStamp);
+  }, { passive: true, capture: true });
+  for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, letGo, { passive: true, capture: true });
+  addEventListener('blur', letGo);
+  // With another button of the mouse held, a press has no pointerdown of
+  // its own: it began when the mouse says its button went down.
+  document.addEventListener('mousedown', event => {
+    if (event.timeStamp > down.made) down = { made: event.timeStamp, heard: performance.now() };
+  }, { passive: true, capture: true });
+  // Whether a list being turned can move this button on the screen at all.
+  // What is fixed in the window, the bar for a selection, the foot of a
+  // panel, of a question or of the wizard's card, stands in nothing that
+  // turns: a list turned beside it, or a wheel still coasting, is no reason
+  // for it to refuse, and it did, without being dimmed. Anything else is
+  // taken to go with a list; and with the page pinched larger all of it can
+  // be slid about.
+  const turnable = node => {
+    if (window.visualViewport && window.visualViewport.scale > 1.001) return true;
+    let fixed = false;
+    for (let at = node; at && at.nodeType === 1; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (fixed) {
+        // What is fixed stays with the window unless a box around it is
+        // one that holds what is fixed in it, and then goes where that goes.
+        if (style.transform === 'none' && style.perspective === 'none' && style.filter === 'none'
+          && (!style.backdropFilter || style.backdropFilter === 'none')
+          && !/paint|layout|strict|content/.test(style.contain)
+          && !/transform|perspective|filter/.test(style.willChange)) continue;
+        fixed = false;
+      }
+      if (/auto|scroll|overlay/.test(`${style.overflowX} ${style.overflowY}`)) return true;
+      if (style.position === 'fixed') fixed = true;
+    }
+    return !fixed;
+  };
+  const behind = (made, node) => {
+    const open = turns.filter(turn => turn.made <= made && (!turn.caught || turn.caught > made));
+    return open.length > 0 && (open.some(turn => turn.all) || turnable(node));
+  };
   document.addEventListener('scroll', event => {
     if (event.timeStamp - wheeled < 250) pressed.turned = true;
   }, { passive: true, capture: true });
@@ -3455,6 +3558,7 @@ window.DebloatWords = (() => {
       }
       aim = behavior === 'smooth' ? to : null;
       aimed = performance.now();
+      drifting(behavior);
       scroller.scrollTo({ top: to, behavior });
     };
     // Whether a line is one of those left out at an end of the box.
@@ -3481,7 +3585,10 @@ window.DebloatWords = (() => {
       if (first && first.getBoundingClientRect().top - ahead - box.top - (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0) > 4) bring(first, behavior);
       // On its way already to where there is nothing more to bring up: it
       // is left to get there.
-      else if (ahead <= 0) scroller.scrollBy({ top: scroller.clientHeight * 0.8, behavior });
+      else if (ahead <= 0) {
+        drifting(behavior);
+        scroller.scrollBy({ top: scroller.clientHeight * 0.8, behavior });
+      }
     });
     // Turned by hand on its way, the box is no longer going where it was.
     scroller.addEventListener('wheel', () => { aim = null; }, { passive: true });
@@ -3685,7 +3792,9 @@ window.DebloatWords = (() => {
       onclick: () => {
         cueAt = performance.now();
         navAtCue = navSeen;
-        nav.scrollBy({ top: pageBy(side === 'down'), behavior: still() ? 'auto' : 'smooth' });
+        const behavior = still() ? 'auto' : 'smooth';
+        drifting(behavior);
+        nav.scrollBy({ top: pageBy(side === 'down'), behavior });
       },
     });
     const up = cueFor('up');

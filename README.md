@@ -122,16 +122,23 @@ What you get:
   told everything the browser did meanwhile, and is done only if the same
   button is still under that spot. A window that was busy for a moment can
   be behind what the screen shows, and a press on a picture that was out
-  of date does nothing. Whatever fetches the community list from the web
-  waits in the same way, the line for it in Find anything included. The
-  cards' keys wait too. And for a second after any press, another one near
-  it is taken only by what was already there: whatever has just come under
-  the pointer, or moved there, takes nothing. An app's panel that goes
-  over to another app has that app's buttons, which wait their second like
-  any others that have just come. A press on a button that is switched off
-  while the phone is busy counts as a press too, and so does one from the
-  keyboard. Turning a list with the wheel between two presses does not
-  make the second a fresh start. Unsteady hands press twice.
+  of date does nothing. Whatever turns a list is kept count of for that:
+  the wheel, the keys, the bar at the list's edge, a finger on a screen
+  that takes one, and the window's own "more below". From the moment one
+  of them is used until the window has drawn itself twice since, a button
+  that stands in a list takes no press. The buttons no list can move, on
+  the bar for what is ticked and at the foot of a panel, do not wait for
+  a wheel that is still turning. Whatever fetches the community list
+  from the web waits in the same way, the line for it in Find anything
+  included. The cards' keys wait too. And for a second after any press,
+  another one near it is taken only by what was already there: whatever
+  has just come under the pointer, or moved there, takes nothing. An
+  app's panel that goes over to another app has that app's buttons,
+  which wait their second like any others that have just come. A press
+  on a button that is switched off while the phone is busy counts as a
+  press too, and so does one from the keyboard. Turning a list with the
+  wheel between two presses does not make the second a fresh start.
+  Unsteady hands press twice.
 - **One at a time**. The apps under With a catch each have one. Instead of
   a list to puzzle over, they come one to a card: what it is, the catch,
   and two big buttons, Keep or Remove, at the foot of the window: in sight
