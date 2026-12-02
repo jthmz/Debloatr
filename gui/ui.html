@@ -330,7 +330,9 @@
     padding: 0 16px;
     transition: background var(--ease), border-color var(--ease), color var(--ease), opacity var(--ease), transform var(--ease);
   }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  /* Figures of one width: a count that changes ("Remove 7", "Remove 8")
+     does not move the button, or the ones beside it, by a part of a pixel. */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .btn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--text-2); }
   /* One that cannot be pressed loses its edge as well as its colour. */
   .btn:disabled { color: var(--text-3); border-color: var(--line); cursor: default; }
@@ -513,8 +515,9 @@
      is known: it is a reading, and should not look like more. */
   .app-name.guess { font-weight: 400; }
   /* Told apart from another of the same name by what is in brackets at its
-     end: room for a third line, so that the end is not what is cut off. */
-  .app-name.twin { -webkit-line-clamp: 3; }
+     end: room for as many lines as a long name takes, so that the end is
+     not what is cut off. */
+  .app-name.twin { -webkit-line-clamp: 5; }
   .pkg { overflow-wrap: anywhere; font-size: 14px; color: var(--text-3); }
   .note { color: var(--text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .chips { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
@@ -1046,7 +1049,10 @@
      the pointer and a view arrives from a little way back; both ride on
      transforms, which the graphics card does, and both go with the wizard
      when he is switched off. */
-  body:not(.no-magic) .btn:active:not(:disabled) { transform: scale(0.97); }
+  /* A button gives under the press by going down a pixel, not by growing
+     smaller: drawn smaller, a wide one pulled its edge out from under a
+     press made just inside it, and the press did nothing. */
+  body:not(.no-magic) .btn:active:not(:disabled) { transform: translateY(1px); }
   body:not(.no-magic) .tile {
     transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
     transition: transform var(--ease), box-shadow var(--ease), border-color var(--ease);
@@ -1836,26 +1842,39 @@ window.DebloatWords = (() => {
   };
   const mark = node => `${node.dataset.does || called(node)}${node.disabled ? ', off' : ''}`;
   const middle = box => [box.left + box.width / 2, box.top + box.height / 2];
-  // How far it reaches: from its middle, by the size it is laid out at,
-  // which giving under the press does not change.
+  // How far it reaches, as it is laid out. Its own giving under the press,
+  // and its shake at a press refused, are left out: where it is drawn for
+  // a moment is not where it is. A change is any change at all: figures
+  // that are not all one width, in a bar that is centred, move a button by
+  // a part of a pixel at every tick, and the pixel at its edge was enough
+  // to take a press.
   const spanOf = (node, box) => {
-    const [x, y] = middle(box);
-    const w = node.offsetWidth || box.width;
-    const h = node.offsetHeight || box.height;
+    let [x, y] = middle(box);
+    let w = box.width;
+    let h = box.height;
+    const own = getComputedStyle(node).transform;
+    if (own && own !== 'none') {
+      const turn = new DOMMatrixReadOnly(own);
+      x -= turn.e;
+      y -= turn.f;
+      w /= Math.hypot(turn.a, turn.b) || 1;
+      h /= Math.hypot(turn.c, turn.d) || 1;
+    }
     return { left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 };
   };
-  const differs = (a, b) => ['left', 'top', 'right', 'bottom'].some(side => Math.abs(a[side] - b[side]) >= 1);
+  const differs = (a, b) => ['left', 'top', 'right', 'bottom'].some(side => Math.abs(a[side] - b[side]) > 0.01);
   const overlap = (a, b) => ({
     left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom),
   });
   // The part of it that has been there through every change of the last
   // second, given how far it reaches now.
   const heldOf = (seen, span, now) => overlap(now - seen.grew < 1000 ? seen.held : seen.span, span);
-  const placed = (node, box) => {
+  const placed = (node, span) => {
     const what = mark(node);
-    const [x, y] = middle(box);
+    const x = (span.left + span.right) / 2;
+    const y = (span.top + span.bottom) / 2;
     return there.find(was => was.what === what && Math.abs(was.y - y) < 4
-      && (Math.abs(was.x - x) < 4 || Math.abs(was.left - box.left) < 4 || Math.abs(was.right - box.right) < 4));
+      && (Math.abs(was.x - x) < 4 || Math.abs(was.left - span.left) < 4 || Math.abs(was.right - span.right) < 4));
   };
   const watch = () => {
     const now = performance.now();
@@ -1866,9 +1885,11 @@ window.DebloatWords = (() => {
         node.classList.remove('fresh');
         continue;
       }
-      const [x, y] = middle(box);
       const span = spanOf(node, box);
-      const seen = placed(node, box) || { what: mark(node), x, y, left: box.left, right: box.right, since: now, span, held: span, grew: 0 };
+      const seen = placed(node, span) || {
+        what: mark(node), x: (span.left + span.right) / 2, y: (span.top + span.bottom) / 2, left: span.left, right: span.right,
+        since: now, span, held: span, grew: 0,
+      };
       if (differs(seen.span, span)) {
         seen.held = heldOf(seen, span, now);
         seen.span = span;
@@ -1882,11 +1903,10 @@ window.DebloatWords = (() => {
   // Has this one been as it is, where it is, for a second? And, for a
   // press by hand at `point`: has the part of it under the press?
   const steady = (node, now, point = null) => {
-    const box = node.getBoundingClientRect();
-    const seen = placed(node, box);
+    const span = spanOf(node, node.getBoundingClientRect());
+    const seen = placed(node, span);
     if (!seen || now - seen.since < 1000) return false;
     if (!point) return true;
-    const span = spanOf(node, box);
     // Changed since it was last looked at, or within the last second.
     const held = differs(seen.span, span) ? heldOf(seen, span, now) : now - seen.grew < 1000 ? seen.held : null;
     return !held || (point[0] >= held.left && point[0] <= held.right && point[1] >= held.top && point[1] <= held.bottom);
