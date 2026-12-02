@@ -45,6 +45,7 @@
     --surface: #16171a;
     --surface-2: #1e2024;
     --surface-3: #272a2f;
+    --press: #30333a;
     --line: #2b2d33;
     --text: #f3f3ef;
     --text-2: #b9bbc3;
@@ -94,6 +95,7 @@
       --surface: #ffffff;
       --surface-2: #f0f0ec;
       --surface-3: #e6e6e1;
+      --press: #d9d9d3;
       --line: #dcdcd6;
       --text: #17181a;
       --text-2: #4a4c52;
@@ -347,7 +349,7 @@
   .btn.primary:disabled { background: var(--surface-2); border-color: var(--line); color: var(--text-3); }
   /* Under the press a button goes a shade deeper, with the wizard or
      without him: that it has been pressed is seen in the button itself. */
-  .btn:active:not(:disabled) { background: var(--surface-3); }
+  .btn:active:not(:disabled) { background: var(--press); }
   .btn.primary:active:not(:disabled) { background: var(--accent-press); }
   /* Only a button that is a picture alone goes without an edge. */
   .btn.quiet { border-color: transparent; color: var(--text-2); }
@@ -728,6 +730,7 @@
   .below[hidden][data-kept] { display: block; visibility: hidden; }
   .below .btn { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--surface-2); color: var(--text-2); }
   .below .btn:hover { background: var(--surface-3); color: var(--text); }
+  .below .btn:active { background: var(--press); }
 
   /* ---- The wizard's world ---- */
   /* One canvas over the whole window draws the wizard, the phone and every
@@ -1804,11 +1807,18 @@ window.DebloatWords = (() => {
       const bottom = Math.min(box.bottom, innerHeight) - 1;
       if (!box.width || right < left || bottom < top) continue;
       const close = box.right > x - REACH && box.left < x + REACH && box.bottom > y - REACH && box.top < y + REACH;
-      // The part nearest a press that was off one of its corners is the
-      // corner, which is rounded and leaves that very point out: it is
-      // looked for a little way in from there.
-      const tuck = close && (x < left || x > right) && (y < top || y > bottom) ? Math.ceil(roundOf(node, box) * 0.3) : 0;
-      const there = document.elementFromPoint(between(close ? x : (left + right) / 2, left + tuck, right - tuck), between(close ? y : (top + bottom) / 2, top + tuck, bottom - tuck));
+      let px = between(close ? x : (left + right) / 2, left, right);
+      let py = between(close ? y : (top + bottom) / 2, top, bottom);
+      // The part nearest the press may lie in one of its corners, which are
+      // rounded and leave that very point out: there it is looked for where
+      // the corner begins to be the thing itself.
+      const r = close ? roundOf(node, box) : 0;
+      if (r && (px < box.left + r || px > box.right - r) && (py < box.top + r || py > box.bottom - r)) {
+        const tuck = Math.ceil(r * 0.3) + 1;
+        px = px < box.left + r ? box.left + tuck : box.right - tuck;
+        py = py < box.top + r ? box.top + tuck : box.bottom - tuck;
+      }
+      const there = document.elementFromPoint(px, py);
       if (there && (node.contains(there) || thing(there) === node)) out.push({ what: called(node), left: box.left, top: box.top });
     }
     return out;
@@ -1874,7 +1884,10 @@ window.DebloatWords = (() => {
     }
     return { left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 };
   };
-  const differs = (a, b) => ['left', 'top', 'right', 'bottom'].some(side => Math.abs(a[side] - b[side]) > 0.01);
+  // (Any change: a bar that is centred moves its buttons by less than a
+  // hundredth of a pixel when one of them grows, and that is enough to put
+  // a corner's dot on the other side of a whole pixel.)
+  const differs = (a, b) => ['left', 'top', 'right', 'bottom'].some(side => Math.abs(a[side] - b[side]) > 1e-6);
   // How round its corners are, within a box that reaches as far as `span`.
   // What a corner leaves out is inside the box and no part of the thing: a
   // press there goes to what is behind it.
@@ -1920,16 +1933,57 @@ window.DebloatWords = (() => {
   // was. A button's own shake at a press refused is not looked at at all;
   // if the pointer moves while one shakes, what it is on when the shake is
   // over cannot be told from what came to it, and waits like what did.
+  // And the window itself can come to the pointer. Brought to the front
+  // from behind another, or its tab shown again, it is under a pointer
+  // that never moved, and whatever button of it lies there has come to
+  // that pointer as surely as if the wheel had brought it. A page is told
+  // nothing of the pointer while it is away, so where the pointer is has
+  // to be held unknown from then on: when the page is hidden or shown,
+  // when the window gains or loses the keyboard, when the pointer has been
+  // out of the page for more than a moment, and when the window is given
+  // another place on the screen or another scale. The first place the
+  // pointer is then heard of, if that is on such a button, counts as that
+  // button having come to it. A hand that really goes to a button is heard
+  // on its way there first, and one that overshoots the window's edge and
+  // comes straight back has not been away. And a press at a place the
+  // pointer was never heard to go to is the same thing, whatever the page
+  // was or was not told: a mouse does not jump.
+  // (The click that brings a window to the front is meant to be one of
+  // these, where the window is told that it has the keyboard before it is
+  // told of the click: on a button that changes the phone it then brings
+  // the window, and no more.)
   let lies = { x: -1e6, y: -1e6, what: '' };
   const came = new Map();
   let shaken = 0;
+  let unknown = false;
+  let out = 0;          // since when the pointer has been out of the page
+  const lost = () => { unknown = true; };
+  document.addEventListener('visibilitychange', lost);
+  for (const kind of ['focus', 'blur']) addEventListener(kind, lost);
+  addEventListener('pageshow', event => { if (event.persisted) lost(); });
+  // Out over the edge of the window, the pointer may be straight back. But
+  // "gone" from the middle of the page, something has come to lie over it.
+  document.documentElement.addEventListener('pointerleave', event => {
+    if (event.pointerType !== 'mouse') return;
+    const edge = event.clientX <= 1 || event.clientY <= 1 || event.clientX >= innerWidth - 1 || event.clientY >= innerHeight - 1;
+    if (edge) out = performance.now();
+    else lost();
+  });
+  let moored = [window.screenX, window.screenY, window.devicePixelRatio];
+  const strayed = () => {
+    const now = [window.screenX, window.screenY, window.devicePixelRatio];
+    if (now.every((value, i) => value === moored[i])) return false;
+    moored = now;
+    return true;
+  };
   const under = (x, y) => {
     const hit = document.elementFromPoint(x, y);
     const node = hit && hit.closest ? hit.closest('.commits') : null;
     return node ? mark(node) : '';
   };
   const glance = now => {
-    if (now < shaken) return;
+    if (strayed()) lost();
+    if (unknown || out || now < shaken) return;
     const what = under(lies.x, lies.y);
     if (what === lies.what) return;
     lies.what = what;
@@ -1945,7 +1999,16 @@ window.DebloatWords = (() => {
   const pointed = event => {
     const now = performance.now();
     glance(now);
+    const jumped = event.type === 'pointerdown' && (Math.abs(event.clientX - lies.x) > 2 || Math.abs(event.clientY - lies.y) > 2);
+    const first = unknown || jumped || (out && now - out > 500);
+    unknown = false;
+    out = 0;
     lies = { x: event.clientX, y: event.clientY, what: now < shaken ? null : under(event.clientX, event.clientY) };
+    // (A finger or a pen is not a pointer at rest: it is where it is put.)
+    if (first && event.pointerType === 'mouse' && lies.what) {
+      came.set(lies.what, now);
+      soon();
+    }
   };
   for (const kind of ['pointermove', 'pointerdown']) document.addEventListener(kind, pointed, { passive: true, capture: true });
   const watch = () => {
@@ -1986,18 +2049,19 @@ window.DebloatWords = (() => {
     // Where a press was is told in whole pixels, and a browser gives a
     // press to whatever touches the pixel that starts at the pointer; on a
     // screen with two dots to the pixel the pointer may lie half a pixel
-    // further on than the press is told. So the two pixels by two that the
-    // press can have touched all have to have been the button's. That
-    // leaves out the row just under a button, which belongs to what is
-    // under it, and the pixel an edge runs through, which a button that
-    // does not stand on whole pixels shares with what is next to it. And
-    // its corners are rounded: what a corner leaves out is inside the box
-    // and was never the button.
-    const x = Math.floor(point[0]);
-    const y = Math.floor(point[1]);
+    // further on than the press is told. Where the pointer's own place is
+    // known, to the part of a pixel, the pixel that starts there has to
+    // have been the button's, all of it; where only the press is known,
+    // the two pixels by two it can have touched. That leaves out the row
+    // just under a button, which belongs to what is under it, and the
+    // pixel an edge runs through, which a button that does not stand on
+    // whole pixels shares with what is next to it. And its corners are
+    // rounded: what a corner leaves out is inside the box and was never
+    // the button.
+    const [x, y, reach] = point;
     const r = roundOf(node, held);
-    const corner = (x < held.left + r || x + 2 > held.right - r) && (y < held.top + r || y + 2 > held.bottom - r);
-    return !corner && x >= held.left && x + 2 <= held.right && y >= held.top && y + 2 <= held.bottom;
+    const corner = (x < held.left + r || x + reach > held.right - r) && (y < held.top + r || y + reach > held.bottom - r);
+    return !corner && x >= held.left && x + reach <= held.right && y >= held.top && y + reach <= held.bottom;
   };
   // Looked at before the next frame is drawn whenever the page is changed,
   // scrolled or resized, and ten times a second besides.
@@ -2075,9 +2139,13 @@ window.DebloatWords = (() => {
       return was !== undefined && Math.abs(was - item.getBoundingClientRect().top) < 4;
     };
     const button = event.target.closest ? event.target.closest('.commits') : null;
+    // Where the press was, as nearly as it is known: the pointer's own
+    // place when that is in the pixel the press is told in, and one pixel
+    // from there; else that pixel, and two.
+    const spot = !byHand ? null : Math.floor(lies.x) === x && Math.floor(lies.y) === y ? [lies.x, lies.y, 1] : [Math.floor(x), Math.floor(y), 2];
     const refused = !on('.below, .nav-cue') && (now - swapped < 600 || again
       || (unsettled && !stayed())
-      || (button && (now < armed || (byHand && arrived(mark(button), now)) || !steady(button, now, byHand ? [x, y] : null))));
+      || (button && (now < armed || (byHand && arrived(mark(button), now)) || !steady(button, now, spot))));
     if (refused) {
       event.stopPropagation();
       event.preventDefault();

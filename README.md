@@ -110,16 +110,20 @@ What you get:
   keeps an eye on the very spot the pointer is resting on: a button that
   comes to be under it there, by whatever road, down to a single pixel at
   its edge or its rounded corner, waits its second before a press by hand
-  will have it. Whatever fetches the community list from the web waits in
-  the same way, the line for it in Find anything included. The cards' keys
-  wait too. And for a second after any press, another one near it is taken
-  only by what was already there: whatever has just come under the pointer,
-  or moved there, takes nothing. An app's panel that goes over to another
-  app has that app's buttons, which wait their second like any others that
-  have just come. A press on a button that is switched off while the phone
-  is busy counts as a press too, and so does one from the keyboard. Turning
-  a list with the wheel between two presses does not make the second a
-  fresh start. Unsteady hands press twice.
+  will have it. The window coming to the pointer is one of those roads:
+  brought to the front from behind another, or its tab shown again, it
+  lies under a pointer that never moved, and the button that happens to be
+  there waits like any other that has just come. Whatever fetches the
+  community list from the web waits in the same way, the line for it in
+  Find anything included. The cards' keys wait too. And for a second after
+  any press, another one near it is taken only by what was already there:
+  whatever has just come under the pointer, or moved there, takes nothing.
+  An app's panel that goes over to another app has that app's buttons,
+  which wait their second like any others that have just come. A press on
+  a button that is switched off while the phone is busy counts as a press
+  too, and so does one from the keyboard. Turning a list with the wheel
+  between two presses does not make the second a fresh start. Unsteady
+  hands press twice.
 - **One at a time**. The apps under With a catch each have one. Instead of
   a list to puzzle over, they come one to a card: what it is, the catch,
   and two big buttons, Keep or Remove, at the foot of the window: in sight
