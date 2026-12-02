@@ -512,6 +512,9 @@
   /* A name worked out from the package name is set lighter than one that
      is known: it is a reading, and should not look like more. */
   .app-name.guess { font-weight: 400; }
+  /* Told apart from another of the same name by what is in brackets at its
+     end: room for a third line, so that the end is not what is cut off. */
+  .app-name.twin { -webkit-line-clamp: 3; }
   .pkg { overflow-wrap: anywhere; font-size: 14px; color: var(--text-3); }
   .note { color: var(--text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .chips { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
@@ -1811,6 +1814,11 @@ window.DebloatWords = (() => {
   // Where it is, is where its middle is: a button gives a little under the
   // press, and its middle stays put. One whose words have grown with its
   // number has moved its middle and kept a side: that is the same place.
+  // But the part it has grown by was not there. How far each one reaches
+  // is kept as well, and for a second after that changes, by a pixel or
+  // more on any side, a press by hand is taken only on the part that was
+  // there all along: with the pointer at rest three pixels off "Remove 9",
+  // a key that made it "Remove 10" brought its edge under the pointer.
   // Only a button that is there to be pressed is kept: not one that is
   // switched off, or under something else, or out of sight, or in the bar
   // while the bar is away. The bar keeps its last buttons while it is
@@ -1828,6 +1836,21 @@ window.DebloatWords = (() => {
   };
   const mark = node => `${node.dataset.does || called(node)}${node.disabled ? ', off' : ''}`;
   const middle = box => [box.left + box.width / 2, box.top + box.height / 2];
+  // How far it reaches: from its middle, by the size it is laid out at,
+  // which giving under the press does not change.
+  const spanOf = (node, box) => {
+    const [x, y] = middle(box);
+    const w = node.offsetWidth || box.width;
+    const h = node.offsetHeight || box.height;
+    return { left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 };
+  };
+  const differs = (a, b) => ['left', 'top', 'right', 'bottom'].some(side => Math.abs(a[side] - b[side]) >= 1);
+  const overlap = (a, b) => ({
+    left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom),
+  });
+  // The part of it that has been there through every change of the last
+  // second, given how far it reaches now.
+  const heldOf = (seen, span, now) => overlap(now - seen.grew < 1000 ? seen.held : seen.span, span);
   const placed = (node, box) => {
     const what = mark(node);
     const [x, y] = middle(box);
@@ -1844,16 +1867,29 @@ window.DebloatWords = (() => {
         continue;
       }
       const [x, y] = middle(box);
-      const seen = placed(node, box) || { what: mark(node), x, y, left: box.left, right: box.right, since: now };
+      const span = spanOf(node, box);
+      const seen = placed(node, box) || { what: mark(node), x, y, left: box.left, right: box.right, since: now, span, held: span, grew: 0 };
+      if (differs(seen.span, span)) {
+        seen.held = heldOf(seen, span, now);
+        seen.span = span;
+        seen.grew = now;
+      }
       next.push(seen);
       node.classList.toggle('fresh', now - seen.since < 1000);
     }
     there = next;
   };
-  // Has this one been as it is, where it is, for a second?
-  const steady = (node, now) => {
-    const seen = placed(node, node.getBoundingClientRect());
-    return Boolean(seen) && now - seen.since >= 1000;
+  // Has this one been as it is, where it is, for a second? And, for a
+  // press by hand at `point`: has the part of it under the press?
+  const steady = (node, now, point = null) => {
+    const box = node.getBoundingClientRect();
+    const seen = placed(node, box);
+    if (!seen || now - seen.since < 1000) return false;
+    if (!point) return true;
+    const span = spanOf(node, box);
+    // Changed since it was last looked at, or within the last second.
+    const held = differs(seen.span, span) ? heldOf(seen, span, now) : now - seen.grew < 1000 ? seen.held : null;
+    return !held || (point[0] >= held.left && point[0] <= held.right && point[1] >= held.top && point[1] <= held.bottom);
   };
   // Looked at before the next frame is drawn whenever the page is changed,
   // scrolled or resized, and ten times a second besides.
@@ -1932,7 +1968,7 @@ window.DebloatWords = (() => {
     };
     const button = event.target.closest ? event.target.closest('.commits') : null;
     const refused = !on('.below, .nav-cue') && (now - swapped < 600 || again
-      || (unsettled && !stayed()) || (button && (now < armed || !steady(button, now))));
+      || (unsettled && !stayed()) || (button && (now < armed || !steady(button, now, byHand ? [x, y] : null))));
     if (refused) {
       event.stopPropagation();
       event.preventDefault();
@@ -1956,6 +1992,11 @@ window.DebloatWords = (() => {
       if (run || now - swapped < 1000) wait(now + 1000);
       pressed = { at: now, x, y, around: stands ? pressed.around : around(x, y), turned: false };
     } else struck(now);
+    // A button that changes the phone, or goes out to the web, has taken
+    // this press: none of them takes another for a second. Most are gone
+    // or switched off by then. The link out to the web is not, and pressed
+    // twice it opened twice.
+    if (button) wait(now + 1000);
   };
   document.addEventListener('click', guard, true);
   // The middle button opens a link, and is not a click: it is a press, and
@@ -2821,37 +2862,55 @@ window.DebloatWords = (() => {
   // Only what the rules call an app is its name for certain (`given`).
   const named = () => {
     if (!state.scan) return new Map();
-    if (!state.scan.names) {
-      const given = Words.names(state.scan.lists, state.scan.known);
-      const shown = new Map(given);
+    if (!state.scan.names) state.scan.names = Words.names(state.scan.lists, state.scan.known);
+    return state.scan.names;
+  };
+  // What tells each of them apart, for the apps that would be called the
+  // same, whoever named them: two games both known as "Solitaire" as much
+  // as two packages that both read "Samsung".
+  const twins = () => {
+    if (!state.scan) return new Map();
+    if (!state.scan.twins) {
+      const out = new Map();
       const alike = new Map();
       const all = new Set(Object.values(state.scan.lists).flat().map(row => row.pkg));
       for (const change of state.scan.changes || []) all.add(change.pkg);
       for (const pkg of all) {
-        const name = Words.nameOf(pkg, given);
+        const name = Words.nameOf(pkg, named());
         alike.set(name, [...(alike.get(name) || []), pkg]);
       }
-      for (const [name, twins] of alike) {
-        if (twins.length < 2) continue;
-        for (const pkg of twins) {
-          // As much of its end as no other of them ends with.
+      for (const group of alike.values()) {
+        if (group.length < 2) continue;
+        for (const pkg of group) {
           const parts = pkg.split('.');
-          let tail = pkg;
-          for (let n = 1; n <= parts.length; n++) {
-            tail = parts.slice(-n).join('.');
-            if (!twins.some(other => other !== pkg && (other === tail || other.endsWith(`.${tail}`)))) break;
+          const others = group.filter(other => other !== pkg).map(other => other.split('.'));
+          // The one part of its name, counting from the end, that none of
+          // the others has in that place; failing that, as much of its end
+          // as no other ends with.
+          let tail = '';
+          for (let n = 1; n <= parts.length && !tail; n++) {
+            if (others.every(other => other[other.length - n] !== parts[parts.length - n])) tail = parts[parts.length - n];
           }
-          shown.set(pkg, `${name} (${tail})`);
+          for (let n = 1; n <= parts.length && !tail; n++) {
+            const end = parts.slice(-n).join('.');
+            if (!group.some(other => other !== pkg && (other === end || other.endsWith(`.${end}`)))) tail = end;
+          }
+          out.set(pkg, tail || pkg);
         }
       }
-      state.scan.given = given;
-      state.scan.names = shown;
+      state.scan.twins = out;
     }
-    return state.scan.names;
+    return state.scan.twins;
   };
-  const nameOf = pkg => Words.nameOf(pkg, named());
-  const sureOf = pkg => Words.sure(pkg, state.scan ? (named(), state.scan.given) : new Map());
-  const describe = (row, list) => Words.describe(row, list, known(), named());
+  const nameOf = pkg => {
+    const name = Words.nameOf(pkg, named());
+    return twins().has(pkg) ? `${name} (${twins().get(pkg)})` : name;
+  };
+  const sureOf = pkg => Words.sure(pkg, named());
+  const describe = (row, list) => {
+    const said = Words.describe(row, list, known(), named());
+    return twins().has(row.pkg) ? { ...said, title: nameOf(row.pkg) } : said;
+  };
   // Can this one still put apps on the phone?
   const reinstalls = pkg => Boolean(state.scan) && (state.scan.installers || []).some(item => item.pkg === pkg && item.active);
   // Was this app added to the phone later, rather than coming with it? One
@@ -2875,7 +2934,7 @@ window.DebloatWords = (() => {
   // phone uses for it is a pointer away, and in the panel a row opens.
   const appCell = (pkg, title, text = '', withPkg = false) => el('div', { class: 'app', title: pkg },
     appMark(pkg, text),
-    el('div', { class: 'app-text' }, el('div', { class: `app-name${sureOf(pkg) ? '' : ' guess'}` }, title || nameOf(pkg)), withPkg ? pkgNode(pkg) : null));
+    el('div', { class: 'app-text' }, el('div', { class: `app-name${sureOf(pkg) ? '' : ' guess'}${twins().has(pkg) ? ' twin' : ''}` }, title || nameOf(pkg)), withPkg ? pkgNode(pkg) : null));
   // The same picture at the size of a line of words, for a list of results.
   const appGlyph = (pkg, text = '') => {
     const kind = reinstalls(pkg) ? 'installer' : Words.kindOf(pkg, `${text} ${known().get(pkg) || ''}`);
@@ -4562,6 +4621,7 @@ window.DebloatWords = (() => {
     if (!gone.length) {
       const shut = locked.length === chosen.length;
       if (away) magic.tiles([]);
+      if (!ready) magic.phone('none');
       magic.act('idle');
       magic.act('shrug');
       return wizShow({
@@ -4578,7 +4638,7 @@ window.DebloatWords = (() => {
     // Cut short, he does not cheer.
     const whole = here && !missed.length;
     if (away) magic.tiles([]);
-    magic.phone(away ? 'idle' : !here ? 'none' : left ? 'idle' : 'clean', ...junkOf(left ? cleanup() : []));
+    magic.phone(!ready ? 'none' : away ? 'idle' : left ? 'idle' : 'clean', ...junkOf(left ? cleanup() : []));
     magic.shades(whole);
     magic.act(whole ? 'cool' : 'idle');
     if (whole) {
