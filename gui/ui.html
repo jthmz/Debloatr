@@ -1884,10 +1884,12 @@ window.DebloatWords = (() => {
     }
     return { left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 };
   };
-  // (Any change: a bar that is centred moves its buttons by less than a
-  // hundredth of a pixel when one of them grows, and that is enough to put
-  // a corner's dot on the other side of a whole pixel.)
-  const differs = (a, b) => ['left', 'top', 'right', 'bottom'].some(side => Math.abs(a[side] - b[side]) > 1e-6);
+  // (Any change that is one: a bar that is centred moves its buttons by
+  // less than a hundredth of a pixel when one of them grows, and that is
+  // enough to put a corner's dot on the other side of a whole pixel. But
+  // while a button shakes its head, where it would stand without the shake
+  // is only known to the fifth place of decimals, which is no change.)
+  const differs = (a, b) => ['left', 'top', 'right', 'bottom'].some(side => Math.abs(a[side] - b[side]) > 1e-3);
   // How round its corners are, within a box that reaches as far as `span`.
   // What a corner leaves out is inside the box and no part of the thing: a
   // press there goes to what is behind it.
@@ -1940,19 +1942,26 @@ window.DebloatWords = (() => {
   // nothing of the pointer while it is away, so where the pointer is has
   // to be held unknown from then on: when the page is hidden or shown,
   // when the window gains or loses the keyboard, when the pointer has been
-  // out of the page for more than a moment, and when the window is given
-  // another place on the screen or another scale. The first place the
-  // pointer is then heard of, if that is on such a button, counts as that
-  // button having come to it. A hand that really goes to a button is heard
-  // on its way there first, and one that overshoots the window's edge and
-  // comes straight back has not been away. And a press at a place the
-  // pointer was never heard to go to is the same thing, whatever the page
-  // was or was not told: a mouse does not jump.
+  // out of the page for more than a moment, and when the page is somewhere
+  // else under the pointer than it was: the window given another place on
+  // the screen, another size or another scale, the page moved inside it by
+  // a bar of the browser's coming or going, or pinched larger and slid.
+  // None of those moves a single box as the page measures them. The first
+  // place the pointer is then heard of, if that is on such a button,
+  // counts as that button having come to it. A hand that really goes to a
+  // button is heard on its way there first, and one that overshoots the
+  // window's edge and comes straight back has not been away. And a press
+  // at a place the pointer was never heard to go to is the same thing,
+  // whatever the page was or was not told: a mouse does not jump. Nor does
+  // it go sixty pixels across the page for one across the screen: where
+  // the pointer is on the screen is told with every move, and a pointer
+  // that is much further on in the page than the hand has moved has had
+  // the page slid under it, by whatever did it.
   // (The click that brings a window to the front is meant to be one of
   // these, where the window is told that it has the keyboard before it is
   // told of the click: on a button that changes the phone it then brings
   // the window, and no more.)
-  let lies = { x: -1e6, y: -1e6, what: '' };
+  let lies = { x: -1e6, y: -1e6, sx: NaN, sy: NaN, what: '' };
   const came = new Map();
   let shaken = 0;
   let unknown = false;
@@ -1969,9 +1978,17 @@ window.DebloatWords = (() => {
     if (edge) out = performance.now();
     else lost();
   });
-  let moored = [window.screenX, window.screenY, window.devicePixelRatio];
+  const place = () => {
+    const view = window.visualViewport;
+    return [window.screenX, window.screenY, window.devicePixelRatio, innerWidth, innerHeight,
+      view ? view.offsetLeft : 0, view ? view.offsetTop : 0, view ? view.scale : 1];
+  };
+  let moored = place();
+  // Whether the screen's account of the pointer has ever been seen to move
+  // with it: where it is always the same, it says nothing.
+  let tracked = false;
   const strayed = () => {
-    const now = [window.screenX, window.screenY, window.devicePixelRatio];
+    const now = place();
     if (now.every((value, i) => value === moored[i])) return false;
     moored = now;
     return true;
@@ -1999,11 +2016,18 @@ window.DebloatWords = (() => {
   const pointed = event => {
     const now = performance.now();
     glance(now);
-    const jumped = event.type === 'pointerdown' && (Math.abs(event.clientX - lies.x) > 2 || Math.abs(event.clientY - lies.y) > 2);
-    const first = unknown || jumped || (out && now - out > 500);
+    const moved = [event.clientX - lies.x, event.clientY - lies.y];
+    const hand = [event.screenX - lies.sx, event.screenY - lies.sy];
+    const jumped = event.type === 'pointerdown' && moved.some(by => Math.abs(by) > 2);
+    // (Four to one, and two over: a page shown at a quarter of its size
+    // moves four pixels for one of the screen's, and the screen's are told
+    // in whole ones.)
+    const slid = tracked && moved.some((by, i) => Math.abs(by) > 4 * Math.abs(hand[i]) + 2);
+    if (hand[0] || hand[1]) tracked = true;
+    const first = unknown || jumped || slid || (out && now - out > 500);
     unknown = false;
     out = 0;
-    lies = { x: event.clientX, y: event.clientY, what: now < shaken ? null : under(event.clientX, event.clientY) };
+    lies = { x: event.clientX, y: event.clientY, sx: event.screenX, sy: event.screenY, what: now < shaken ? null : under(event.clientX, event.clientY) };
     // (A finger or a pen is not a pointer at rest: it is where it is put.)
     if (first && event.pointerType === 'mouse' && lies.what) {
       came.set(lies.what, now);
