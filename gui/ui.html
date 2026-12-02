@@ -1976,6 +1976,9 @@ window.DebloatWords = (() => {
   // told of the click: on a button that changes the phone it then brings
   // the window, and no more.)
   let lies = { x: -1e6, y: -1e6, sx: NaN, sy: NaN, what: '' };
+  // When the button of the mouse last went down, and when the page heard of
+  // it: a press begins there, and is made on what the screen showed then.
+  let down = { made: 0, heard: 0 };
   const came = new Map();
   let shaken = 0;
   // When what lies under the pointer came to lie there is known for some
@@ -2106,6 +2109,7 @@ window.DebloatWords = (() => {
     veiled = false;
     out = 0;
     lies = { x: event.clientX, y: event.clientY, sx: event.screenX, sy: event.screenY, what: now < shaken ? null : under(event.clientX, event.clientY) };
+    if (event.type === 'pointerdown') down = { made: event.timeStamp, heard: now };
     // (A finger or a pen is not a pointer at rest: it is where it is put.)
     if (first && event.pointerType === 'mouse' && lies.what) {
       came.set(lies.what, when);
@@ -2207,7 +2211,7 @@ window.DebloatWords = (() => {
   // part of a second.
   // (The link out to the web would be followed by the browser itself: it
   // is kept from that, and opened here.)
-  const lookAgain = (event, node, spot) => {
+  const lookAgain = (event, node, spot, began, late) => {
     const mine = { event, node, what: mark(node), span: spanOf(node, node.getBoundingClientRect()), swapped, upsets, acts: [], over: false };
     kept = mine;
     if (node.tagName === 'A' && node.href) {
@@ -2227,7 +2231,13 @@ window.DebloatWords = (() => {
       // (For whoever is watching from outside: what became of the press.)
       document.dispatchEvent(new CustomEvent('debloat-press', { detail: { does: mine.what, taken } }));
     };
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    // After the second drawing, one more turn of the page's own queue: what
+    // the browser has to say of the window's place, and of anything else
+    // that happened while the page was busy, is in that queue already, and
+    // a look straight after the drawing came before it. And where the page
+    // was busy when the press was made, a moment longer, for what the
+    // browser is still on its way to say.
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
       const now = performance.now();
       glance(now);
       const hit = document.elementFromPoint(spot[0], spot[1]);
@@ -2239,10 +2249,12 @@ window.DebloatWords = (() => {
       // is, and it comes before this look.)
       end(there === node && !node.disabled && mark(node) === mine.what
         && !differs(spanOf(node, node.getBoundingClientRect()), mine.span)
-        && swapped === mine.swapped && upsets === mine.upsets && !arrived(mine.what, now));
-    }));
-    // A page that is not being drawn is not being looked at.
-    setTimeout(() => end(false), 1000);
+        && swapped === mine.swapped && upsets === mine.upsets && !arrived(mine.what, now)
+        && !behind(began));
+    }, late ? 150 : 0)));
+    // A page that is not being drawn is not being looked at. (Five seconds:
+    // one that draws itself slowly is still being looked at.)
+    setTimeout(() => end(false), 5000);
   };
 
   // A press from the keyboard that was taken. It has no place, and takes
@@ -2313,9 +2325,14 @@ window.DebloatWords = (() => {
     // place when that is in the pixel the press is told in, and one pixel
     // from there; else that pixel, and two.
     const spot = !byHand ? null : Math.floor(lies.x) === x && Math.floor(lies.y) === y ? [lies.x, lies.y, 1] : [Math.floor(x), Math.floor(y), 2];
+    // When this press began, and whether the page heard of any of it late:
+    // then the page was busy while it was being made.
+    const mine = byHand && down.made <= now && now - down.made < 10000;
+    const began = mine ? down.made : now;
+    const late = performance.now() - now > 40 || (mine && down.heard - down.made > 40);
     const refused = !on('.below, .nav-cue') && (now - swapped < 600 || again
       || (unsettled && !stayed())
-      || (button && (now < armed || (byHand && arrived(mark(button), now)) || !steady(button, now, spot))));
+      || (button && (now < armed || (byHand && (arrived(mark(button), now) || behind(began))) || !steady(button, now, spot))));
     if (refused) {
       event.stopPropagation();
       event.preventDefault();
@@ -2344,12 +2361,17 @@ window.DebloatWords = (() => {
     // or switched off by then. The link out to the web is not, and pressed
     // twice it opened twice.
     if (button) wait(now + 1000);
-    if (button && byHand) lookAgain(event, button, spot);
+    // (The middle button does something on the link out to the web and on
+    // nothing else: there is nothing of it to keep back anywhere else.)
+    if (button && byHand && (event.type === 'click' || (button.tagName === 'A' && button.href))) lookAgain(event, button, spot, began, late);
   };
   document.addEventListener('click', guard, true);
   // The middle button opens a link, and is not a click: it is a press, and
-  // the link out to the web is not to be had by one that is not meant.
-  document.addEventListener('auxclick', guard, true);
+  // the link out to the web is not to be had by one that is not meant. The
+  // other buttons of a mouse, the ones for going back and forward, open
+  // nothing in a browser and are no press here: taken for one, the second
+  // look opened the link for them.
+  document.addEventListener('auxclick', event => { if (event.button === 1) guard(event); }, true);
   // A list turned with the wheel between two presses has moved because it
   // was meant to: what is under the pointer then is what is looked at, and
   // the third rule has nothing to say about the next press. Ticking down a
@@ -2357,8 +2379,23 @@ window.DebloatWords = (() => {
   // on all the same: a row, a notch of the wheel, the row again and then
   // the panel's Remove used to be taken, because the notch was made the
   // end of the run. A wheel that turns nothing changes nothing.
+  // And a wheel is remembered for longer than that, for the buttons that
+  // change the phone: when it was turned, and when the page next drew
+  // itself after hearing of it. Until then the page is behind the wheel:
+  // the browser may have turned a list with it already, and turned it back
+  // with the next notch, and of that the page is told nothing at all. A
+  // press made before the page had caught up with a wheel turned before it
+  // is a press on a picture the page never saw. For a page that is not
+  // busy that is the sixtieth part of a second after each notch.
   let wheeled = 0;
-  document.addEventListener('wheel', event => { wheeled = event.timeStamp; }, { passive: true, capture: true });
+  let turns = [];
+  document.addEventListener('wheel', event => {
+    wheeled = event.timeStamp;
+    const turn = { made: event.timeStamp, caught: 0 };
+    turns = turns.slice(-39).concat(turn);
+    requestAnimationFrame(() => { turn.caught = performance.now(); });
+  }, { passive: true, capture: true });
+  const behind = made => turns.some(turn => turn.made <= made && (!turn.caught || turn.caught > made));
   document.addEventListener('scroll', event => {
     if (event.timeStamp - wheeled < 250) pressed.turned = true;
   }, { passive: true, capture: true });
