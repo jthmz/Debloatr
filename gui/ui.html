@@ -1049,10 +1049,12 @@
      the pointer and a view arrives from a little way back; both ride on
      transforms, which the graphics card does, and both go with the wizard
      when he is switched off. */
-  /* A button gives under the press by going down a pixel, not by growing
-     smaller: drawn smaller, a wide one pulled its edge out from under a
-     press made just inside it, and the press did nothing. */
-  body:not(.no-magic) .btn:active:not(:disabled) { transform: translateY(1px); }
+  /* A button gives under the press by what is on it going down a pixel:
+     the button itself stays exactly where it is. Drawn smaller, a wide one
+     pulled its edge out from under a press made just inside it, and the
+     press did nothing; moved down a pixel, with Space held on it, its
+     lowest row went under a pointer at rest beneath it and took a press. */
+  body:not(.no-magic) .btn:active:not(:disabled) { padding-top: 2px; }
   body:not(.no-magic) .tile {
     transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
     transition: transform var(--ease), box-shadow var(--ease), border-color var(--ease);
@@ -1909,7 +1911,9 @@ window.DebloatWords = (() => {
     if (!point) return true;
     // Changed since it was last looked at, or within the last second.
     const held = differs(seen.span, span) ? heldOf(seen, span, now) : now - seen.grew < 1000 ? seen.held : null;
-    return !held || (point[0] >= held.left && point[0] <= held.right && point[1] >= held.top && point[1] <= held.bottom);
+    // Up to its far sides and not on them, as a press is counted: the row
+    // of pixels just under a button belongs to what is under it.
+    return !held || (point[0] >= held.left && point[0] < held.right && point[1] >= held.top && point[1] < held.bottom);
   };
   // Looked at before the next frame is drawn whenever the page is changed,
   // scrolled or resized, and ten times a second besides.
