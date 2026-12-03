@@ -98,7 +98,9 @@ What you get:
   them and they are unticked again, so the lime button is back and only
   does what can be undone. And a press cannot land on the wrong thing.
   For a moment after one screen gives way to another, or the phone's
-  answer moves what is on this one, no press does anything. A button
+  answer moves what is on this one, no press does anything: what the
+  hand pressed shakes its head, unless it was only the second press of
+  an unsteady hand in one place, passed over in silence. A button
   that changes the phone, or answers a card, waits a second longer,
   dimmed until it is ready. Pressed too soon it shakes its head and
   waits again: a hand that goes on pressing is never let through, only
@@ -110,7 +112,13 @@ What you get:
   arrives and held until its second is over is not taken, by the mouse,
   a finger or the space bar. A button is known by what it would do and
   to which app, not by its words, so that one beside it which reads the
-  same is never taken for it. And the window keeps an eye on the very
+  same is never taken for it. One that counts, "Remove 7", is the same
+  button whatever its number, so a hand that has ticked a box may go
+  straight on to it. But the apps it is for are part of what it is: when
+  those are changed by anything but the hand, as by a box ticked from
+  the keyboard while the pointer rests on the button, it is a button
+  that has only just come, however long it has stood there, and waits
+  its second like any other. And the window keeps an eye on the very
   spot the pointer is resting on: a button that comes to be under it
   there, by whatever road, down to a single pixel at its edge or its
   rounded corner, waits its second before a press by hand will have it.
@@ -148,7 +156,9 @@ What you get:
   unticked, and for a line that something lying over it has just
   uncovered. What a press of the hand has itself just brought is none of
   these, and the hand may go straight on to it: the pages under More,
-  the list with its filter cleared. A wheel still spinning at the end of
+  the list with its filter cleared, the lines of a page it has just gone
+  to; though a button there that changes the phone has only just come,
+  and waits its second. A wheel still spinning at the end of
   a list, with nothing left to turn, keeps nothing waiting. The buttons
   no list can move, on the bar for what is ticked and at the foot of a
   panel, do not wait for a wheel that is still turning. But one of them
@@ -172,7 +182,10 @@ What you get:
   press. On a box, or on what folds open and shut, the second press
   would undo the first, and is no press: not when the hand is slow, and
   not when the pointer has moved on the box between the two. A second
-  after the first, a press there is a press again, and unticks.
+  after the first, a press there is a press again, and unticks. But when
+  the wheel has turned the list between the two, the second is a press
+  on another line, and ticks it: going down a list a box and a notch at
+  a time is done just so.
 - **One at a time**. The apps under With a catch each have one. Instead of
   a list to puzzle over, they come one to a card: what it is, the catch,
   and two big buttons, Keep or Remove, at the foot of the window: in sight

@@ -2603,6 +2603,25 @@ window.DebloatWords = (() => {
       straight = false;
     }
   };
+  // A button that counts ("Remove 7", then "Remove 6") is the same button
+  // whatever its number: a box is ticked by hand, and the hand goes
+  // straight on to the bar. But what it would do is another thing with
+  // every tick, and a tick can be made with no hand near it. With the
+  // pointer at rest on "Remove 1" and the keyboard on another line's box,
+  // the space bar made it "Remove 2", and a press a tenth of a second
+  // later removed both apps, while the screen still said 1. So whoever
+  // draws such a button says which apps it is now for (`forApps`), and when
+  // those are other apps than at its last drawing, by anything but a
+  // press by hand that is being acted on, the button has come as it now
+  // is: it waits its second like any that has, dimmed. (`doing`, as
+  // `uncovered` asks, and not `itsOwn`: a tick's own drawing can take
+  // more than a twentieth of a second on a slow page, and the bar would
+  // then refuse the hand that had ticked.)
+  const forApps = apps => [...apps].sort().join(' ');
+  const recounted = (nodes, was, now) => {
+    if (was === null || was === now || (doing && otherAt <= handAt)) return;
+    for (const node of nodes) note(came, mark(node));
+  };
 
   // And when everything above says yes, the page looks once more before it
   // acts. All of it is asked of the page as the page knows itself, and a
@@ -2849,15 +2868,18 @@ window.DebloatWords = (() => {
     // whatever its tick (see `whichIs`), the same fold. And what the
     // browser does call a later press of a run is none on whichever of
     // these is there by then, for what the first press did may have put
-    // another under the pointer. (Nor is any of this refused: nothing
-    // shakes its head at a double click. After that second a press there
-    // is a press again, and unticks: a box changes once a second at the
-    // most, and is never out of reach. A press on the words beside a box
-    // is heard twice, see `twin`, and is still one press.)
+    // another under the pointer. (Unless the wheel has turned the list
+    // since the first: then the hand put it there, and ticking down a
+    // list a line and a notch at a time is done just so. A quick hand had
+    // every second tick of that swallowed.) (Nor is any of this refused:
+    // nothing shakes its head at a double click. After that second a
+    // press there is a press again, and unticks: a box changes once a
+    // second at the most, and is never out of reach. A press on the words
+    // beside a box is heard twice, see `twin`, and is still one press.)
     const undoes = byHand && event.type === 'click' && !button && node && node.matches
       && node.matches('input[type="checkbox"], button[aria-expanded], button[aria-pressed], summary') ? node : null;
     const name = undoes ? whichIs(undoes) : '';
-    if (undoes && once && now - once.at < 1000 && (event.detail > 1 || (!twin && name === once.name))) {
+    if (undoes && once && now - once.at < 1000 && ((event.detail > 1 && !pressed.turned) || (!twin && name === once.name))) {
       event.stopPropagation();
       event.preventDefault();
       // (It keeps the run of presses going, as any press does.)
@@ -2927,8 +2949,15 @@ window.DebloatWords = (() => {
       // and showed nothing. But only where it is one of those rules that
       // refused. A line pressed twice in a moment opens its panel at the
       // first press, and shook its head at the second.)
+      // (And where the screen has only just given way to another, a press
+      // away from the last one: the cross of a panel pressed four tenths
+      // of a second after the line that opened it was not taken, and
+      // nothing said so. Near the last one it is the second press of an
+      // unsteady hand, and nothing shakes its head at that.)
+      const early = byHand && !near && !scrim && at - swapped < 600 && node && node.matches
+        ? (tick ? tick.closest('label') || tick : node.matches('button, a, summary, .row, .palette-item') ? node : null) : null;
       nope((event.target.closest ? event.target.closest('.commits, .nav-item') : null)
-        || (unmeant ? (tick ? tick.closest('label') || tick : listed) : sudden ? fixed : null));
+        || (unmeant ? (tick ? tick.closest('label') || tick : listed) : sudden ? fixed : early));
       return;
     }
     if (byHand) {
@@ -5225,6 +5254,9 @@ window.DebloatWords = (() => {
   }
 
   // The actions for a selection: they appear only once there is one.
+  // (`barFor`: which apps its buttons were for when it was last drawn, and
+  // nothing while it is away. See `recounted`.)
+  let barFor = null;
   function renderBulk() {
     const bar = document.getElementById('bulk');
     const view = VIEWS[state.view];
@@ -5239,7 +5271,10 @@ window.DebloatWords = (() => {
     // only to fade with it. (Tab went on from the last line of a list
     // through its three buttons, none of them to be seen.)
     bar.inert = !show;
-    if (!show) return;
+    if (!show) {
+      barFor = null;
+      return;
+    }
     // What the main button would do, said in full: an app that was added
     // later is deleted for good, whatever the page's button is called.
     const final = view.primary === 'restore' ? 0 : [...state.selected].filter(isApp).length;
@@ -5269,6 +5304,9 @@ window.DebloatWords = (() => {
       el('div', { class: 'bulk-part' },
         view.secondary ? button(view.secondary, false) : null,
         button(view.primary, true)));
+    const now = forApps(state.selected);
+    recounted(bar.querySelectorAll('.commits'), barFor, now);
+    barFor = now;
   }
 
   // Whatever list it is asked from, removing an app that was added to the
@@ -5322,53 +5360,72 @@ window.DebloatWords = (() => {
       { title: 'Remove', rows: items.filter(row => !row.app) },
     ].filter(group => group.rows.length);
     const node = el('div', {});
-    const draw = () => keepFocus(node, () => {
-      set(node, groups.map(group => {
-        const mine = group.rows.filter(row => picked.has(row.pkg)).length;
-        const all = el('input', {
-          type: 'checkbox', 'aria-label': `Select all under ${group.title}`,
-          onchange: event => {
-            for (const row of group.rows) {
-              if (event.target.checked) picked.add(row.pkg);
-              else picked.delete(row.pkg);
-              changed(row);
-            }
-            draw();
-          },
-        });
-        all.checked = mine === group.rows.length;
-        all.indeterminate = mine > 0 && mine < group.rows.length;
-        return [
-          el('div', { class: 'group-head' }, el('label', { class: 'pick' }, all),
-            el('div', { class: 'group-title' }, el('b', {}, group.title), el('span', {}, counted(mine, `of ${group.rows.length}`))),
-            el('span', { class: 'grow' }),
-            el('span', { class: group.final ? 'chip bad' : 'chip' }, group.final ? 'cannot be undone' : 'can be undone')),
-          group.rows.map(row => {
-            const flip = () => {
-              if (picked.has(row.pkg)) picked.delete(row.pkg);
-              else picked.add(row.pkg);
-              changed(row);
-              draw();
-            };
-            const said = describe(row, row.from);
-            // Only the box ticks a row, as in every other list, and the box
-            // has room around it to be hit. The rest of the row does
-            // nothing, so that a press on a name cannot tick what would be
-            // deleted for good.
-            return el('div', {
-              class: `row${picked.has(row.pkg) ? ' selected' : ''}`,
-              onpointerenter: hover ? () => hover(row, true) : null,
-              onpointerleave: hover ? () => hover(row, false) : null,
-            },
-            el('label', { class: 'pick' },
-              el('input', { type: 'checkbox', checked: picked.has(row.pkg), 'aria-label': `Select ${said.title}`, onchange: flip })),
-            appCell(row.pkg, said.title, said.about),
-            el('div', { class: 'note', title: said.about }, said.about));
-          }),
-        ];
-      }));
-      changed(null);
+    // The lines are made once and stay the lines they are: a tick changes
+    // what they say, in place. Made afresh at every tick, as they were,
+    // they were other lines to the browser, which then brought the list to
+    // rest again on a whole line: turned a little way by the wheel, the
+    // list went most of a line further under the pointer when a box was
+    // ticked, and the next press was on another app.
+    let parts = null;
+    const make = () => groups.map(group => {
+      const all = el('input', {
+        type: 'checkbox', 'aria-label': `Select all under ${group.title}`,
+        onchange: event => {
+          for (const row of group.rows) {
+            if (event.target.checked) picked.add(row.pkg);
+            else picked.delete(row.pkg);
+            changed(row);
+          }
+          draw();
+        },
+      });
+      const tally = el('span', {});
+      const lines = group.rows.map(row => {
+        const flip = () => {
+          if (picked.has(row.pkg)) picked.delete(row.pkg);
+          else picked.add(row.pkg);
+          changed(row);
+          draw();
+        };
+        const said = describe(row, row.from);
+        const box = el('input', { type: 'checkbox', 'aria-label': `Select ${said.title}`, onchange: flip });
+        // Only the box ticks a row, as in every other list, and the box
+        // has room around it to be hit. The rest of the row does
+        // nothing, so that a press on a name cannot tick what would be
+        // deleted for good.
+        const line = el('div', {
+          class: 'row',
+          onpointerenter: hover ? () => hover(row, true) : null,
+          onpointerleave: hover ? () => hover(row, false) : null,
+        },
+        el('label', { class: 'pick' }, box),
+        appCell(row.pkg, said.title, said.about),
+        el('div', { class: 'note', title: said.about }, said.about));
+        return { row, line, box };
+      });
+      const head = el('div', { class: 'group-head' }, el('label', { class: 'pick' }, all),
+        el('div', { class: 'group-title' }, el('b', {}, group.title), tally),
+        el('span', { class: 'grow' }),
+        el('span', { class: group.final ? 'chip bad' : 'chip' }, group.final ? 'cannot be undone' : 'can be undone'));
+      return { group, all, tally, lines, head };
     });
+    function draw() {
+      if (!parts) {
+        parts = make();
+        set(node, parts.map(part => [part.head, part.lines.map(each => each.line)]));
+      }
+      for (const part of parts) {
+        const mine = part.group.rows.filter(row => picked.has(row.pkg)).length;
+        part.all.checked = mine === part.group.rows.length;
+        part.all.indeterminate = mine > 0 && mine < part.group.rows.length;
+        set(part.tally, counted(mine, `of ${part.group.rows.length}`));
+        for (const { row, line, box } of part.lines) {
+          line.classList.toggle('selected', picked.has(row.pkg));
+          box.checked = picked.has(row.pkg);
+        }
+      }
+      changed(null);
+    }
     return { node, draw };
   }
 
@@ -5385,6 +5442,8 @@ window.DebloatWords = (() => {
     const cancel = el('button', { class: 'btn lead', onclick: () => dialog.close() }, 'Cancel');
     // How many were kept at the last question, said until a box is ticked.
     let spared = 0;
+    // (Which apps the button was for when it was last drawn: see `recounted`.)
+    let was = null;
     const count = () => {
       const apps = items.filter(r => r.app && picked.has(r.pkg)).length;
       return [apps, picked.size - apps];
@@ -5401,6 +5460,9 @@ window.DebloatWords = (() => {
         confirm.className = `${cleanupClass(apps)} commits`;
         confirm.dataset.does = `review${apps ? ' for good' : ''}`;
         confirm.disabled = picked.size === 0;
+        const now = forApps(picked);
+        recounted([confirm], was, now);
+        was = now;
       },
     });
     const body = el('div', { class: 'dialog-body' }, list.node);
@@ -5788,6 +5850,8 @@ window.DebloatWords = (() => {
     const note = el('span', {});
     // How many were kept at the last question, said until a box is ticked.
     let spared = 0;
+    // (Which apps the button was for when it was last drawn: see `recounted`.)
+    let was = null;
     const count = () => {
       const apps = items.filter(row => row.app && picked.has(row.pkg)).length;
       return [apps, picked.size - apps];
@@ -5827,6 +5891,9 @@ window.DebloatWords = (() => {
         go.className = `${cleanupClass(apps)} commits`;
         go.dataset.does = `wizard${apps ? ' for good' : ''}`;
         go.disabled = picked.size === 0;
+        const now = forApps(picked);
+        recounted([go], was, now);
+        was = now;
         return undefined;
       },
       // Pointing at a row lights up the one it means.
