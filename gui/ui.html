@@ -3051,7 +3051,7 @@ window.DebloatWords = (() => {
     document.body.classList.add('turning');
     return turn;
   };
-  // Whether a wheel turned that way over this can turn anything at all: a
+  // Whether a wheel turned that way over this turns anything at all: a
   // list it lies in that has further to go that way. At the end of its
   // list, and of every list around that one, it turns nothing however
   // long it goes on sending; and a wheel that spins freely, or two
@@ -3061,14 +3061,39 @@ window.DebloatWords = (() => {
   // does not give at its end and spring back: see `html` in the styles.
   // Where a browser has a list in it do so and tells of it as the list
   // moving, that is kept as any other move of the list.)
+  // But a browser may turn the list first and tell the page of the wheel
+  // afterwards. A notch that takes a list all the way to its end is then
+  // heard with nothing left to turn that way, and has turned it all the
+  // same. Held to have turned nothing, it left the list to be found
+  // moved by itself, and a line pressed straight after the wheel had
+  // brought it up, or a page in the list of pages, shook its head. So
+  // where each list was when the page last knew is kept (when the list
+  // last told of moving, or a wheel was last heard over it; one never
+  // heard of is where a list begins), and a list that has gone the
+  // wheel's way since, when a wheel is heard over it, has been turned by
+  // that wheel. (Only the wheel's way: a list at its end that is made
+  // shorter while the wheel goes on sending has gone the other way, and
+  // by itself.)
+  const wasAt = new WeakMap();
   const turnsAny = (node, dx, dy) => {
     if (window.visualViewport && window.visualViewport.scale > 1.001) return true;
-    const room = (overflow, at, most, by) => by !== 0 && /auto|scroll|overlay/.test(overflow) && (by > 0 ? at < most - 1 : at > 1);
+    const scrolls = overflow => /auto|scroll|overlay/.test(overflow);
+    const room = (overflow, at, most, by) => by !== 0 && scrolls(overflow) && (by > 0 ? at < most - 1 : at > 1);
+    // (Every list around it is gone over, and not only as far as the
+    // first that can be turned: where each one is, is kept for the next
+    // wheel.)
+    let any = false;
     for (let at = node && node.nodeType === 1 ? node : node && node.parentElement; at; at = at.parentElement) {
       const style = getComputedStyle(at);
-      if (room(style.overflowY, at.scrollTop, at.scrollHeight - at.clientHeight, dy)
-        || room(style.overflowX, at.scrollLeft, at.scrollWidth - at.clientWidth, dx)) return true;
+      if (!scrolls(style.overflowY) && !scrolls(style.overflowX)) continue;
+      const was = wasAt.get(at) || [0, 0];
+      const now = [at.scrollLeft, at.scrollTop];
+      wasAt.set(at, now);
+      const gone = (dx !== 0 && Math.sign(now[0] - was[0]) === dx) || (dy !== 0 && Math.sign(now[1] - was[1]) === dy);
+      if (gone || room(style.overflowY, now[1], at.scrollHeight - at.clientHeight, dy)
+        || room(style.overflowX, now[0], at.scrollWidth - at.clientWidth, dx)) any = true;
     }
+    if (any) return true;
     // (The window itself is never turned: see `html` in the styles. Where
     // it could be, it is taken to have further to go.)
     const root = getComputedStyle(document.documentElement);
@@ -3283,6 +3308,8 @@ window.DebloatWords = (() => {
     const now = performance.now();
     scrolledLast = now;
     scrolledAt.set(event.target, now);
+    // (Where it now is: see `turnsAny`.)
+    if (event.target.nodeType === 1) wasAt.set(event.target, [event.target.scrollLeft, event.target.scrollTop]);
     if (handy(now, event.target)) {
       handScroll = now;
       handRun.set(event.target, now);
