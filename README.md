@@ -126,7 +126,9 @@ What you get:
   told everything the browser did meanwhile, and is done only if the
   same button is still under that spot. A window that was busy for a
   moment can be behind what the screen shows, and a press on a picture
-  that was out of date does nothing. Whatever turns a list is kept count
+  that was out of date does nothing. And it can be ahead of it: all of
+  these waits are counted from when a change was drawn on the screen,
+  not from when the window made it. Whatever turns a list is kept count
   of for that: the wheel, the keys, the bar at the list's edge, a finger
   on a screen that takes one, and the window's own "more below". From
   the moment one of them is used until the window has drawn itself twice
@@ -138,11 +140,27 @@ What you get:
   press on anything else that stands in a list, a line, a page in the
   list of pages, a line of Find anything: a line opens its app's panel,
   whose buttons act on that app, and it must be the line that was on the
-  screen. The buttons no list can move, on the bar for what is ticked
-  and at the foot of a panel, do not wait for a wheel that is still
-  turning. Whatever fetches the community list from the web waits in
-  the same way, the line for it in Find anything included. The cards'
-  keys wait too. And for a second after any press, another one near it
+  screen. A line is known by which app it is and where it stands in its
+  list: when a letter typed in the filter, a key, or the phone's answer
+  changes what the list holds, the line that then stands under a pointer
+  at rest is another line, and takes no press for the moment it takes to
+  see it. The same goes for a box that a key has just ticked or
+  unticked, and for a line that something lying over it has just
+  uncovered. What a press of the hand has itself just brought is none of
+  these, and the hand may go straight on to it: the pages under More,
+  the list with its filter cleared. A wheel still spinning at the end of
+  a list, with nothing left to turn, keeps nothing waiting. The buttons
+  no list can move, on the bar for what is ticked and at the foot of a
+  panel, do not wait for a wheel that is still turning. But one of them
+  that has only just come, by anything but the hand's own doing, takes
+  no press for that same moment, wherever the pointer was: a box ticked
+  from the keyboard brings the bar up, and its "Clear", which unticks
+  everything, is not to be had by a press that was on its way to the
+  line underneath. Nor is a line the bar lay over, when a key has just
+  put the bar away.
+  Whatever fetches the community list from the web waits in the same
+  way, the line for it in Find anything included. The cards' keys wait
+  too. And for a second after any press, another one near it
   is taken only by what was already there: whatever has just come under
   the pointer, or moved there, takes nothing. An app's panel that goes
   over to another app has that app's buttons, which wait their second
@@ -150,7 +168,11 @@ What you get:
   switched off while the phone is busy counts as a press too, and so
   does one from the keyboard. Turning a list with the wheel between two
   presses does not make the second a fresh start. Unsteady hands press
-  twice.
+  twice. And some hands press everything twice: a double click is one
+  press. On a box, or on what folds open and shut, the second press
+  would undo the first, and is no press: not when the hand is slow, and
+  not when the pointer has moved on the box between the two. A second
+  after the first, a press there is a press again, and unticks.
 - **One at a time**. The apps under With a catch each have one. Instead of
   a list to puzzle over, they come one to a card: what it is, the catch,
   and two big buttons, Keep or Remove, at the foot of the window: in sight
@@ -183,11 +205,13 @@ What you get:
   the terminal uses: **Safe to remove** is REMOVE, **With a catch** is ASK
   FIRST, **Unknown apps** is NOT CLASSIFIED. Tick apps and the actions for
   them appear: Remove, Silence, Delete for good or Put back; they step aside
-  while one app's panel is open, which has that app's own. The pages most
-  people never need (what is notifying, what nothing is known about, the
-  log) fold away under **More**. Every page fits in the sidebar of a window
-  of the size the app opens at; in a shorter one the list of pages scrolls,
-  and says which way there is more.
+  while one app's panel is open, which has that app's own. With nothing
+  ticked they are put away, out of the keyboard's way as well as the
+  pointer's: the Tab key does not stop on buttons that are not to be seen.
+  The pages most people never need (what is notifying, what nothing is
+  known about, the log) fold away under **More**. Every page fits in the
+  sidebar of a window of the size the app opens at; in a shorter one the
+  list of pages scrolls, and says which way there is more.
 - **Find anything** (the magnifier beside the name, or Cmd-K): any app the
   scan found, any page, anything the app can do, including fetching the
   community list.
