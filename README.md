@@ -131,21 +131,26 @@ What you get:
   on a screen that takes one, and the window's own "more below". From
   the moment one of them is used until the window has drawn itself twice
   since, a button that stands in a list takes no press, and is dimmed to
-  say so. Nor is a box ticked then: what is ticked is what the bar's
-  button removes, and a tick on a line the screen was not showing would
-  be an app removed that was never seen ticked. The buttons no list can
-  move, on the bar for what is ticked and at the foot of a panel, do not
-  wait for a wheel that is still turning. Whatever fetches the community
-  list from the web waits in the same way, the line for it in Find
-  anything included. The cards' keys wait too. And for a second after
-  any press, another one near it is taken only by what was already
-  there: whatever has just come under the pointer, or moved there, takes
-  nothing. An app's panel that goes over to another app has that app's
-  buttons, which wait their second like any others that have just come.
-  A press on a button that is switched off while the phone is busy
-  counts as a press too, and so does one from the keyboard. Turning a
-  list with the wheel between two presses does not make the second a
-  fresh start. Unsteady hands press twice.
+  say so. Nor is a box ticked then, and every tick by hand is looked at
+  once more before it is made, as a button's press is: what is ticked is
+  what the bar's button removes, and a tick on a line the screen was not
+  showing would be an app removed that was never seen ticked. So is a
+  press on anything else that stands in a list, a line, a page in the
+  list of pages, a line of Find anything: a line opens its app's panel,
+  whose buttons act on that app, and it must be the line that was on the
+  screen. The buttons no list can move, on the bar for what is ticked
+  and at the foot of a panel, do not wait for a wheel that is still
+  turning. Whatever fetches the community list from the web waits in
+  the same way, the line for it in Find anything included. The cards'
+  keys wait too. And for a second after any press, another one near it
+  is taken only by what was already there: whatever has just come under
+  the pointer, or moved there, takes nothing. An app's panel that goes
+  over to another app has that app's buttons, which wait their second
+  like any others that have just come. A press on a button that is
+  switched off while the phone is busy counts as a press too, and so
+  does one from the keyboard. Turning a list with the wheel between two
+  presses does not make the second a fresh start. Unsteady hands press
+  twice.
 - **One at a time**. The apps under With a catch each have one. Instead of
   a list to puzzle over, they come one to a card: what it is, the catch,
   and two big buttons, Keep or Remove, at the foot of the window: in sight

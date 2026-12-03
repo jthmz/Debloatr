@@ -129,6 +129,10 @@
      where it is, and so does everything that is fixed in it. What can be
      turned is the lists inside it. */
   html, body { height: 100%; overscroll-behavior: none; }
+  /* And it is not turned at all: what is in it is as tall as it is at any
+     size, and what scrolls is the lists inside it. Said outright, so that
+     what stands in no list is known to stand still. */
+  html { overflow: hidden; }
   body {
     margin: 0;
     background: var(--bg);
@@ -1633,6 +1637,8 @@ window.DebloatWords = (() => {
   // with the guard against an unmeant press). While such a press is held,
   // what it would have done is kept here and not done.
   let kept = null;
+  // And a press the page itself hands on, once it has looked again.
+  let passing = null;
   const later = act => function held(event) {
     if (kept && kept.event === event) {
       kept.acts.push(() => act.call(this, event));
@@ -2093,6 +2099,10 @@ window.DebloatWords = (() => {
   const pointed = event => {
     const now = performance.now();
     glance(now);
+    // (A scroll bar pressed with the button that brings up a menu: that
+    // button is never heard to be let go. The pointer heard of again, the
+    // menu has gone.)
+    if (dragged && dragged.loose) letGo();
     const moved = [event.clientX - lies.x, event.clientY - lies.y];
     const hand = [event.screenX - lies.sx, event.screenY - lies.sy];
     const jumped = event.type === 'pointerdown' && moved.some(by => Math.abs(by) > 2);
@@ -2153,9 +2163,8 @@ window.DebloatWords = (() => {
   // What is fixed in the window, the bar for a selection, the foot of a
   // panel, of a question or of the wizard's card, stands in nothing that
   // turns: a list turned beside it, or a wheel still coasting, is no reason
-  // for it to refuse, and it did, without being dimmed. Anything else is
-  // taken to go with a list; and with the page pinched larger all of it can
-  // be slid about.
+  // for it to refuse, and it did, without being dimmed. With the page
+  // pinched larger all of it can be slid about.
   const turnable = node => {
     if (window.visualViewport && window.visualViewport.scale > 1.001) return true;
     let fixed = false;
@@ -2173,7 +2182,13 @@ window.DebloatWords = (() => {
       if (/auto|scroll|overlay/.test(`${style.overflowX} ${style.overflowY}`)) return true;
       if (style.position === 'fixed') fixed = true;
     }
-    return !fixed;
+    if (fixed) return false;
+    // In no list and not fixed: it goes with the window, which is never
+    // turned (see `html` in the styles). The button that undoes, at the
+    // foot of the list of pages, waited for every wheel.
+    const root = getComputedStyle(document.documentElement);
+    const shut = value => value === 'hidden' || value === 'clip';
+    return !(shut(root.overflowX) && shut(root.overflowY));
   };
   const watch = () => {
     const now = performance.now();
@@ -2269,18 +2284,52 @@ window.DebloatWords = (() => {
   // part of a second.
   // (The link out to the web would be followed by the browser itself: it
   // is kept from that, and opened here.)
-  // (A box that is ticked is looked at again in the same way, where the
-  // page was busy when it was pressed: the tick is kept from the browser,
-  // and made here. What is under the spot is then the box or the words it
-  // stands in, and how far those reach is what must not have changed.)
+  // (A box that is ticked is looked at again in the same way, every time:
+  // the tick is kept from the browser, and made here. What is under the
+  // spot is then the box or the words it stands in, and how far those
+  // reach is what must not have changed.)
+  // (And so is a press on anything else that stands in a list: a line,
+  // which opens its app's panel, a page in the list of pages, a line of
+  // Find anything. None of them changes the phone. But which app a panel
+  // is for is what its buttons then act on, and a press on a line the
+  // screen was not showing opened the panel of an app that was never
+  // pressed. Such a press is kept from the page altogether, and handed
+  // on as it was made, to what it was made on, when the look has found
+  // that still there and its list not turned.)
   const lookAgain = (event, node, spot, began, late) => {
     const box = node.tagName === 'INPUT';
+    const plain = !box && !node.classList.contains('commits');
     const shown = box ? node.closest('label') || node : node;
     const mine = { event, node, what: mark(node), span: spanOf(shown, shown.getBoundingClientRect()), swapped, upsets, acts: [], over: false };
     kept = mine;
     if (box) {
+      // (And kept from everything else in the page: the words a box stands
+      // in stop a press from going on to its row, which opens the app's
+      // panel, and that too was only put off until the tick was made.)
       event.preventDefault();
+      event.stopPropagation();
       mine.acts.push(() => node.click());
+    } else if (plain) {
+      event.preventDefault();
+      event.stopPropagation();
+      const target = event.target;
+      mine.acts.push(() => {
+        const Kind = typeof PointerEvent === 'function' && event instanceof PointerEvent ? PointerEvent : MouseEvent;
+        passing = new Kind('click', {
+          bubbles: true, cancelable: true, composed: true, view: window, detail: event.detail,
+          screenX: event.screenX, screenY: event.screenY, clientX: event.clientX, clientY: event.clientY,
+          ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, metaKey: event.metaKey,
+          button: event.button, buttons: event.buttons,
+          pointerId: event.pointerId, pointerType: event.pointerType, isPrimary: event.isPrimary,
+        });
+        try {
+          // (To the very part of it that was pressed, if that is still a
+          // part of it; else to the thing itself.)
+          (target && target.isConnected && node.contains(target) ? target : node).dispatchEvent(passing);
+        } finally {
+          passing = null;
+        }
+      });
     } else if (node.tagName === 'A' && node.href) {
       event.preventDefault();
       mine.acts.push(() => window.open(node.href, node.target || '_blank', 'noopener,noreferrer'));
@@ -2292,7 +2341,7 @@ window.DebloatWords = (() => {
       // (Stopped on its way by someone else, it would have done nothing.
       // The words a box stands in stop every press on them from going on
       // to the row: that is not the press having been stopped.)
-      if (taken && (box || !event.cancelBubble)) for (const act of mine.acts) act();
+      if (taken && (box || plain || !event.cancelBubble)) for (const act of mine.acts) act();
       else if (!taken) {
         nope(shown);
         wait(performance.now() + 1000);
@@ -2310,7 +2359,7 @@ window.DebloatWords = (() => {
       const now = performance.now();
       glance(now);
       const hit = document.elementFromPoint(spot[0], spot[1]);
-      const there = !hit || !hit.closest ? null : box ? thing(hit) : hit.closest('.commits');
+      const there = !hit || !hit.closest ? null : box || plain ? thing(hit) : hit.closest('.commits');
       // (Not whether the pointer's place is known now, but whether it has
       // been found unknown at any time since the press: what the browser
       // says of the pointer on its own account, once the page has caught
@@ -2322,7 +2371,7 @@ window.DebloatWords = (() => {
       end(there === node && !node.disabled && mark(node) === mine.what
         && !differs(spanOf(shown, shown.getBoundingClientRect()), mine.span)
         && swapped === mine.swapped && upsets === mine.upsets
-        && (box || (!arrived(mine.what, began) && steady(node, began, spot)))
+        && (box || plain ? !turnedSince(node, began) : !arrived(mine.what, began) && steady(node, began, spot))
         && !behind(began, node));
     }, late ? 150 : 0)));
     // A page that is not being drawn is not being looked at. (Five seconds:
@@ -2340,6 +2389,9 @@ window.DebloatWords = (() => {
     else pressed = { at: now, x: NOWHERE, y: NOWHERE, around: around(NOWHERE, NOWHERE), turned: false };
   };
   const guard = event => {
+    // (A press this page is handing on after its second look has been
+    // through here already.)
+    if (event === passing) return;
     const on = selector => Boolean(event.target.closest && event.target.closest(selector));
     const now = event.timeStamp;
     const x = event.clientX;
@@ -2425,9 +2477,23 @@ window.DebloatWords = (() => {
     // wheel, a tick and the bar's button removed an app that was never
     // seen ticked.
     const tick = byHand && !button && node && node.matches && node.matches('input[type="checkbox"], input[type="radio"]') ? node : null;
+    // And anything else a press by hand is on, in something that turns: a
+    // line of a list, a page in the list of pages, a line of Find
+    // anything. It changes nothing on the phone, but a line opens its
+    // app's panel, and the panel's buttons act on that app: pressed
+    // before the page had caught up with a turn, it is a press on a line
+    // the screen was not showing there, like a tick. (Not a field or a
+    // list to choose from, which a press only puts the keyboard in; not
+    // the strips that bring more of a list up; not what is fixed in the
+    // window, which no list can move. And not a button that only copies
+    // words: a browser lets a page copy while the press is being made,
+    // and not a moment after, and the wrong words copied change nothing.)
+    const listed = byHand && !button && !tick && !scrim && event.type === 'click' && node && node.matches
+      && !node.matches('select, input, textarea, label, .copies') && !on('.below, .nav-cue') && turnable(node) ? node : null;
+    const inList = tick || listed;
     const refused = !on('.below, .nav-cue') && (at - swapped < 600 || again
       || (unsettled && !stayed())
-      || (tick && (!mine || behind(began, tick)))
+      || (inList && (!mine || behind(began, inList) || turnedSince(inList, began)))
       || (button && (at < armed || (byHand && (!mine || arrived(mark(button), at) || behind(began, button))) || !steady(button, at, spot))));
     if (refused) {
       event.stopPropagation();
@@ -2443,7 +2509,9 @@ window.DebloatWords = (() => {
       wait(now + 1000);
       // In the list of pages, too, a hand that goes on pressing waits on.
       if (unsettled) shifted = now;
-      nope(event.target.closest ? event.target.closest('.commits, .nav-item') : null);
+      // (A box that is not ticked says so too: it took the press and
+      // showed nothing.)
+      nope((event.target.closest ? event.target.closest('.commits, .nav-item') : null) || (tick ? tick.closest('label') || tick : listed));
       return;
     }
     if (byHand) {
@@ -2460,13 +2528,16 @@ window.DebloatWords = (() => {
     // (The middle button does something on the link out to the web and on
     // nothing else: there is nothing of it to keep back anywhere else.)
     if (button && byHand && (event.type === 'click' || (button.tagName === 'A' && button.href))) lookAgain(event, button, spot, began, late);
-    // And a box ticked while the page was busy: a list may still have been
-    // on its way on the screen when the page had already caught up with
-    // the turn that set it going, or the page may not have heard of the
-    // turn yet, and the line under the pointer was then another one. The
-    // tick is kept back and looked at again as a button is. (Only then: a
-    // page that is not busy ticks at once, as it always did.)
-    else if (tick && late && event.type === 'click') lookAgain(event, tick, spot, began, late);
+    // And a box ticked by hand is kept back and looked at again as a
+    // button is, every time. Whether the page heard of the press late
+    // says nothing about how old its picture was: a page that had been
+    // busy until just after the press began heard of it at once, with a
+    // list still on its way on the screen from a key the page had long
+    // caught up with, and ticked the line it had there, which was not on
+    // the screen at all. It costs a tick the thirtieth part of a second.
+    else if (tick && event.type === 'click') lookAgain(event, tick, spot, began, late);
+    // And so is a press on anything else in a list.
+    else if (listed) lookAgain(event, listed, spot, began, late);
   };
   document.addEventListener('click', guard, true);
   // The middle button opens a link, and is not a click: it is a press, and
@@ -2490,10 +2561,10 @@ window.DebloatWords = (() => {
   // press made before the page had caught up with a wheel turned before it
   // is a press on a picture the page never saw. For a page that is not
   // busy that is the sixtieth part of a second after each notch.
-  // (At the second drawing after it, and one turn of the page's queue: the
-  // first drawing after a busy moment may have been asked for before the
-  // wheel was turned, and know nothing of it. A page that drew itself just
-  // once between two busy moments had caught up with nothing.)
+  // (Not at the first drawing after it: the first drawing after a busy
+  // moment may have been asked for before the wheel was turned, and know
+  // nothing of it. A page that drew itself just once between two busy
+  // moments had caught up with nothing. See `caughtUp`.)
   let wheeled = 0;
   let turns = [];
   // (While any turn is still to be caught up with, what waits for it is
@@ -2502,7 +2573,25 @@ window.DebloatWords = (() => {
     turn.caught = when;
     if (!turns.some(open => !open.caught)) document.body.classList.remove('turning');
   };
-  const caughtUp = turn => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => caught(turn, performance.now()), 0)));
+  // (The second drawing after it, for what the browser turns by itself:
+  // the wheel, a finger, the bar. The third, for a list that a key turns
+  // or that the page itself brings up at its ease: that is set going by
+  // the page and starts when the page has next been drawn, so the two
+  // drawings after the key could both still show the list where it was,
+  // and the page thought itself caught up with a turn it had seen
+  // nothing of. By the third it has moved if it is going to; and if no
+  // list has been seen to move by then, the page waits on until an
+  // eighth of a second after the key before it takes that for an answer.)
+  let scrolledLast = 0;
+  const caughtUp = (turn, drawings = 2, setGoing = false) => {
+    const heard = performance.now();
+    const step = left => requestAnimationFrame(() => {
+      if (left > 1) step(left - 1);
+      else if (setGoing && scrolledLast < heard && performance.now() - heard < 125) step(1);
+      else setTimeout(() => caught(turn, performance.now()), 0);
+    });
+    step(drawings);
+  };
   // (all: a turn of the whole window, and not only of the lists in it.)
   const turned = (made, all) => {
     const now = performance.now();
@@ -2539,7 +2628,7 @@ window.DebloatWords = (() => {
     if (node && node.isContentEditable) return;
     if (event.key === ' ' ? is('button, input, select, textarea, summary') : event.key.startsWith('Arrow') && is(WRITES)) return;
     keyed = { event, turn: turned(event.timeStamp) };
-    caughtUp(keyed.turn);
+    caughtUp(keyed.turn, 3, true);
   }, { passive: true, capture: true });
   addEventListener('keydown', event => {
     if (keyed && keyed.event === event && event.defaultPrevented && !keyed.turn.caught) caught(keyed.turn, keyed.turn.made);
@@ -2550,7 +2639,7 @@ window.DebloatWords = (() => {
     caughtUp(turned(event.timeStamp, event.touches.length > 1));
   }, { passive: true, capture: true });
   // A list the page itself brings up or down at its ease: the same.
-  const drifting = behavior => { if (behavior === 'smooth') caughtUp(turned(performance.now())); };
+  const drifting = behavior => { if (behavior === 'smooth') caughtUp(turned(performance.now()), 3, true); };
   // And the bar at the edge of a list, from the press on it until it is let
   // go, and then until the page has caught up. A bar with room of its own
   // lies outside what the box holds; one drawn over it, as on a Mac, in its
@@ -2601,6 +2690,7 @@ window.DebloatWords = (() => {
     }, { passive: true, capture: true });
   }
   addEventListener('blur', letGo);
+  document.addEventListener('contextmenu', () => { if (dragged && dragged.button === 2) dragged.loose = true; }, { passive: true, capture: true });
   // When the key that presses went down, on what, and when it was let go.
   document.addEventListener('keydown', event => {
     if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) key = { made: event.timeStamp, node: event.target, up: 0 };
@@ -2608,11 +2698,23 @@ window.DebloatWords = (() => {
   document.addEventListener('keyup', event => {
     if (key && (event.key === ' ' || event.key === 'Enter')) key.up = event.timeStamp;
   }, { passive: true, capture: true });
+  // When each list was last seen to have turned; and whether one that this
+  // stands in has, since a moment. A box is ticked when the press on it is
+  // let go: held while its list went away and came back, it was ticked on
+  // the line the page had there, which was not the line the screen showed
+  // when the press was made.
+  const scrolledAt = new WeakMap();
+  const turnedSince = (node, when) => {
+    for (let at = node; at; at = at.parentNode) if (scrolledAt.get(at) > when) return true;
+    return false;
+  };
   const behind = (made, node) => {
     const open = turns.filter(turn => turn.made <= made && (!turn.caught || turn.caught > made));
     return open.length > 0 && (open.some(turn => turn.all) || turnable(node));
   };
   document.addEventListener('scroll', event => {
+    scrolledLast = performance.now();
+    scrolledAt.set(event.target, scrolledLast);
     if (event.timeStamp - wheeled < 250) pressed.turned = true;
   }, { passive: true, capture: true });
 
@@ -3088,7 +3190,7 @@ window.DebloatWords = (() => {
   function coach() {
     const kind = state.link.kind;
     const command = text => el('div', { class: 'command' }, el('code', { class: 'mono' }, text),
-      el('button', { class: 'btn small', onclick: event => copy(text, event.currentTarget) }, icon('copy', 16), 'Copy'));
+      el('button', { class: 'btn small copies', onclick: event => copy(text, event.currentTarget) }, icon('copy', 16), 'Copy'));
     const more = (summary, items) => el('details', { class: 'more-help' }, el('summary', {}, icon('chevron', 16), summary),
       el('ul', {}, items.map(item => el('li', {}, item))));
     const b = text => el('b', {}, text);
@@ -5281,7 +5383,7 @@ window.DebloatWords = (() => {
         // else, and it is not beside Done: it is under the line about it.
         el('li', {}, el('span', {}), el('div', { class: 'pair' },
           here ? el('button', { class: 'btn small', onclick: wizRestart }, icon('power', 16), 'Restart phone') : null,
-          el('button', { class: 'btn small', onclick: event => copy(report, event.currentTarget) }, icon('copy', 16), 'Copy what was done')))),
+          el('button', { class: 'btn small copies', onclick: event => copy(report, event.currentTarget) }, icon('copy', 16), 'Copy what was done')))),
       body: told,
       // Finished is finished: Done is the way out. The way back is at the
       // other end of the row, and says what it would put back. With the
@@ -5562,7 +5664,7 @@ window.DebloatWords = (() => {
           el('p', {}, sureOf(pkg) ? 'The phone knows this app by its package name, shown under the name above.'
             : 'The phone only gives this app\'s package name, shown under the name above. The name is a reading of it, so the phone may call the app something else.'),
           el('div', { class: 'detail-links' },
-            el('button', { class: 'btn small', 'aria-label': `Copy the package name of ${said.title}`, onclick: event => copy(pkg, event.currentTarget) }, icon('copy', 16), 'Copy package name'),
+            el('button', { class: 'btn small copies', 'aria-label': `Copy the package name of ${said.title}`, onclick: event => copy(pkg, event.currentTarget) }, icon('copy', 16), 'Copy package name'),
             // It sends the package name off this computer: it waits like a
             // button that changes the phone.
             el('a', {
@@ -6162,7 +6264,12 @@ window.DebloatWords = (() => {
       openPalette();
       return;
     }
-    const inField = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+    // (A field is where something is typed or chosen. A box that is
+    // ticked is not one: with the keyboard on a box, Escape left the
+    // panel open and unticked everything.)
+    const focused = document.activeElement;
+    const inField = /^(SELECT|TEXTAREA)$/.test(focused.tagName)
+      || (focused.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset)$/.test(focused.type));
     const modal = document.getElementById('dialog').open || document.getElementById('palette').open;
     if (state.detail && !modal && !inField) {
       // With an app's details open: Escape closes them, and the arrows
