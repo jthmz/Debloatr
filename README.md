@@ -104,7 +104,9 @@ What you get:
   that changes the phone, or answers a card, waits a second longer,
   dimmed until it is ready. Pressed too soon it shakes its head and
   waits again: a hand that goes on pressing is never let through, only
-  one that has been still. Such a button also waits out the first second
+  one that has been still. (Where the system is asked for less motion
+  nothing shakes: what would not be pressed goes faint for a moment
+  instead.) Such a button also waits out the first second
   of being where it is: one that has only just come up, or that the
   wheel, a key or a change of page has just brought under the pointer,
   is dimmed and takes nothing until it has stood still. What counts is
@@ -118,10 +120,16 @@ What you get:
   those are changed by anything but the hand, as by a box ticked from
   the keyboard while the pointer rests on the button, it is a button
   that has only just come, however long it has stood there, and waits
-  its second like any other. And the window keeps an eye on the very
+  its second like any other. So is the bar that one key puts away and
+  the next brings back for other apps, where it stood and under the
+  same words. And the window keeps an eye on the very
   spot the pointer is resting on: a button that comes to be under it
   there, by whatever road, down to a single pixel at its edge or its
-  rounded corner, waits its second before a press by hand will have it.
+  rounded corner, waits its second before a press will have it. From
+  the keyboard too: what is dimmed takes no press, whoever makes it,
+  begun while it was dimmed or let go while it is, and the key that
+  stands for a card's button answers nothing while that button is
+  dimmed.
   The window coming to the pointer is one of those roads: brought to the
   front from behind another, or its tab shown again, it lies under a
   pointer that never moved, and the button that happens to be there

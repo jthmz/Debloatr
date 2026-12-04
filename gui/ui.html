@@ -1859,8 +1859,18 @@ window.DebloatWords = (() => {
   };
   // A press that was not taken is seen not to have been: left as it was,
   // a dimmed button pressed over and over would only look broken.
+  // (Where the system asks for less motion, nothing shakes its head. What
+  // refused goes faint for a moment and comes back, in the same time: a
+  // line, a box or a panel's cross is not dimmed while it waits, and a
+  // press on one that was not taken showed nothing at all there. Nothing
+  // moves, so there is nothing of it for the pointer to be looked for
+  // under: see `shaken`.)
   const nope = node => {
-    if (!node || !node.animate || still()) return;
+    if (!node || !node.animate) return;
+    if (still()) {
+      node.animate([{ opacity: 0.3, offset: 0.5 }], { duration: 200, easing: 'ease-out' });
+      return;
+    }
     shaken = performance.now() + 200;
     node.animate({ transform: ['translateX(0)', 'translateX(-4px)', 'translateX(4px)', 'translateX(0)'] }, { duration: 160, easing: 'ease-out' });
   };
@@ -2013,7 +2023,11 @@ window.DebloatWords = (() => {
   // where the pointer is, which button that changes the phone a press
   // there would go to; and when the answer changes while the pointer has
   // not moved, that button has come to the pointer, not the pointer to the
-  // button. It takes no press by hand for a second, and is dimmed for it.
+  // button. It takes no press for a second, and is dimmed for it. (None
+  // from the keyboard either, which has no pointer to be come to: what is
+  // dimmed takes no press, whoever makes it. A button that was dimmed for
+  // the hand, and did what Return asked of it, said one thing and did
+  // another.)
   // The pointer going to a button is not a change: where it has got to is
   // looked at afresh each time it moves, after one last look at where it
   // was. A button's own shake at a press refused is not looked at at all;
@@ -2368,6 +2382,18 @@ window.DebloatWords = (() => {
     const corner = (x < held.left + r || x + reach > held.right - r) && (y < held.top + r || y + reach > held.bottom - r);
     return !corner && x >= held.left && x + reach <= held.right && y >= held.top && y + reach <= held.bottom;
   };
+  // Whether one of them takes no press made from the keyboard at `when`:
+  // everything for which it is dimmed, asked as a press on it is asked.
+  const waits = (node, when) => when < armed || arrived(mark(node), when) || behind(when, node) || !steady(node, when);
+  // And whether one of them is dimmed for a press made at `when`: all
+  // that it is dimmed for, and no more. For a key that stands for a
+  // button and is not a press on it (see `typed`): where the button is
+  // out of sight, or under something, the key is as ready as it was.
+  const dimmed = (node, when) => {
+    if (when < armed || arrived(mark(node), when) || behind(when, node)) return true;
+    const seen = placed(node, spanOf(node, node.getBoundingClientRect()));
+    return Boolean(seen) && when - seen.since < 1000;
+  };
   // Looked at before the next frame is drawn whenever the page is changed,
   // scrolled or resized, and ten times a second besides.
   let watching = 0;
@@ -2617,9 +2643,17 @@ window.DebloatWords = (() => {
   // `uncovered` asks, and not `itsOwn`: a tick's own drawing can take
   // more than a twentieth of a second on a slow page, and the bar would
   // then refuse the hand that had ticked.)
+  // (And what is not there is for no apps: the bar while it is put away,
+  // a button that has not been drawn yet. It is asked this like any
+  // other. A bar that forgot what it had been for when it went came back
+  // with no question asked: Escape puts it away and the space bar on a
+  // box brings it back, and with both heard before the page had drawn
+  // itself once between the two, the page never saw it gone. It stood
+  // where it had stood, under the same words, "Remove 1", for another
+  // app; or, from the box that ticks all that is shown, for thirty-two.)
   const forApps = apps => [...apps].sort().join(' ');
   const recounted = (nodes, was, now) => {
-    if (was === null || was === now || (doing && otherAt <= handAt)) return;
+    if (was === now || (doing && otherAt <= handAt)) return;
     for (const node of nodes) note(came, mark(node));
   };
 
@@ -2794,6 +2828,13 @@ window.DebloatWords = (() => {
     // has only just been let go or gone down on the very thing pressed.)
     const fromKey = !byHand && key && key.node === event.target && key.made <= now && now - Math.max(key.made, key.up) < 50;
     const at = byHand ? began : fromKey ? key.made : now;
+    // (And one question is asked of the moment the press is heard as
+    // well: whether the page is behind a turn. What is dimmed takes no
+    // press, begun while it was dimmed or let go while it is. Whatever
+    // else dims a button after a press has begun has changed it since,
+    // and that is asked below. A turn changes nothing about it: the
+    // space bar held on a button, the wheel turning the list beside it,
+    // was let go on a button that was dimmed and did what it says.)
     // A button that is switched off lets a press through to what is behind
     // it (see `button:disabled` in the styles): it is found again here by
     // where it is.
@@ -2929,7 +2970,7 @@ window.DebloatWords = (() => {
     const refused = !on('.below, .nav-cue') && (at - swapped < 600 || again
       || (unsettled && !stayed())
       || unmeant || sudden
-      || (button && (at < armed || (byHand && (!mine || arrived(mark(button), at) || behind(began, button))) || !steady(button, at, spot))));
+      || (button && (at < armed || arrived(mark(button), at) || (byHand && !mine) || behind(at, button) || behind(now, button) || !steady(button, at, spot))));
     if (refused) {
       event.stopPropagation();
       event.preventDefault();
@@ -3039,7 +3080,9 @@ window.DebloatWords = (() => {
   let wheeled = 0;
   let turns = [];
   // (While any turn is still to be caught up with, what waits for it is
-  // dimmed: see `turning` in the styles.)
+  // dimmed: see `turning` in the styles. And it waits whoever presses it:
+  // Return on a button in a list, with the wheel turning another list
+  // beside it, was taken by a button that was dimmed.)
   const caught = (turn, when) => {
     turn.caught = when;
     if (!turns.some(open => !open.caught)) document.body.classList.remove('turning');
@@ -5254,9 +5297,9 @@ window.DebloatWords = (() => {
   }
 
   // The actions for a selection: they appear only once there is one.
-  // (`barFor`: which apps its buttons were for when it was last drawn, and
-  // nothing while it is away. See `recounted`.)
-  let barFor = null;
+  // (`barFor`: which apps its buttons were for when it was last drawn; no
+  // apps, while it is away. See `recounted`.)
+  let barFor = '';
   function renderBulk() {
     const bar = document.getElementById('bulk');
     const view = VIEWS[state.view];
@@ -5272,7 +5315,7 @@ window.DebloatWords = (() => {
     // through its three buttons, none of them to be seen.)
     bar.inert = !show;
     if (!show) {
-      barFor = null;
+      barFor = '';
       return;
     }
     // What the main button would do, said in full: an app that was added
@@ -5443,7 +5486,7 @@ window.DebloatWords = (() => {
     // How many were kept at the last question, said until a box is ticked.
     let spared = 0;
     // (Which apps the button was for when it was last drawn: see `recounted`.)
-    let was = null;
+    let was = '';
     const count = () => {
       const apps = items.filter(r => r.app && picked.has(r.pkg)).length;
       return [apps, picked.size - apps];
@@ -5851,7 +5894,7 @@ window.DebloatWords = (() => {
     // How many were kept at the last question, said until a box is ticked.
     let spared = 0;
     // (Which apps the button was for when it was last drawn: see `recounted`.)
-    let was = null;
+    let was = '';
     const count = () => {
       const apps = items.filter(row => row.app && picked.has(row.pkg)).length;
       return [apps, picked.size - apps];
@@ -6469,7 +6512,7 @@ window.DebloatWords = (() => {
       const item = shown[i];
       if (!item) return;
       const node = list.querySelectorAll('.palette-item')[i];
-      if (key && item.does && node && (key.timeStamp < armed || !steady(node, key.timeStamp))) {
+      if (key && item.does && node && waits(node, key.timeStamp)) {
         wait(key.timeStamp + 1000);
         nope(node);
         return;
@@ -6726,10 +6769,14 @@ window.DebloatWords = (() => {
       if (key === 'k' || key === 'r') {
         // Like the buttons they stand for, the keys answer nothing in the
         // second after a card comes up, and a key pressed in that second
-        // starts it again.
-        if (event.timeStamp < armed) {
+        // starts it again. Nor while its button is dimmed for anything
+        // else, as when the window has come to the front under a pointer
+        // that rests on it: what is dimmed takes no press, and its key
+        // none either.
+        const button = foot.querySelector(key === 'k' ? '.answer.keep' : '.answer:not(.keep)');
+        if (event.timeStamp < armed || (button && dimmed(button, event.timeStamp))) {
           wait(event.timeStamp + 1000);
-          nope(foot.querySelector(key === 'k' ? '.answer.keep' : '.answer:not(.keep)'));
+          nope(button);
         } else {
           // A press like any other: one by hand that follows it within a
           // second is the hand going on.
